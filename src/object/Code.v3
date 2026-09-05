@@ -7,7 +7,6 @@ type Code {
 	case AST(ast: AST);
 	case Bytecode(bytecode: Bytecode);
 	case Wasm(wasm: WasmBytecode);
-	case WasmGc(gc: WasmGcBytecode);   // tier-2 wasm-gc: JIT holds real engine-traced refs
 }
 
 /* Wraps around a pieces of Code. However, it also contains logic to compile
@@ -24,7 +23,6 @@ class CodeObject(range: FileRange) extends Object { // XXX range is null if code
 			Virgil   => System.error("compile error", "attempting to compile Virgil code to bytecode");
 			Bytecode => System.error("compile error", "compiling what has already been compiled to bytecode");
 			Wasm     => System.error("compile error", "compiling what has already been compiled to wasm");
-			WasmGc   => System.error("compile error", "compiling what has already been compiled to wasm-gc");
 			AST(ast) => match (CLOptions.TIER.get()) {
 				1 => {
 					var startTime: int;
@@ -48,15 +46,11 @@ class CodeObject(range: FileRange) extends Object { // XXX range is null if code
 					code = Code.Bytecode(bytecode);
 				}
 				2 => {
-					if (CiceroOptions.useWasmGc) {
-						code = Code.WasmGc(WasmGcCompiler.new(ast, params, label).compileGc());
-					} else {
-						var wc: WasmCompiler;
-						if (CiceroOptions.useShadowStack) wc = WasmShadowStackCompiler.new(ast, params, label);
-						else if (CiceroOptions.compileFromTier1) wc = WasmBytecodeCompiler.new(ast, params, label);
-						else wc = WasmASTCompiler.new(ast, params, label);
-						code = Code.Wasm(wc.compile());
-					}
+					var wc: WasmCompiler;
+					if (CiceroOptions.useShadowStack) wc = WasmShadowStackCompiler.new(ast, params, label);
+					else if (CiceroOptions.compileFromTier1) wc = WasmBytecodeCompiler.new(ast, params, label);
+					else wc = WasmASTCompiler.new(ast, params, label);
+					code = Code.Wasm(wc.compile());
 				}
 				_ => System.error("compile error", "attempting to compile on interpreter tier");
 			}

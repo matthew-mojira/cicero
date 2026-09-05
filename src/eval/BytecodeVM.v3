@@ -640,10 +640,6 @@ component VM {
 							// unreachable: a tier-1 run never produces a Wasm FuncObject
 							System.error("internal error", "attempted to call a Wasm-compiled function from the tier-1 bytecode VM");
 						}
-						WasmGc => {
-							// unreachable: a tier-1 run never produces a WasmGc FuncObject
-							System.error("internal error", "attempted to call a WasmGc-compiled function from the tier-1 bytecode VM");
-						}
 					}
 					if (CiceroOptions.profileDynamicBytecode) {
 						opExecTime = System.ticksUs() - opExecTime;
