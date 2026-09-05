@@ -287,6 +287,7 @@ component WasmRuntime {
 		match (code.code) {
 			Virgil(fn) => res = fn(Arrays.map(argv, fun(p: (string, Object)) => p.1));
 			Wasm => res = invokeWasm(Code.Wasm.!(code.code).wasm, argv, nonlocals);
+			WasmGc(gc) => res = WasmGcRuntime.invokeWasmGc(gc, argv, nonlocals);
 			_ => {
 				System.error("internal error", "WasmRuntime.invokeCode: unsupported code tier");
 				res = Result.Uncomputed;
@@ -420,6 +421,7 @@ component WasmRuntime {
 	// Tier 2's top-level entry point, VM.eval()'s counterpart; no caller to
 	// restore ambient state to afterward.
 	def evalTopLevel(code: CodeObject) -> Result {
+		if (CiceroOptions.useWasmGc) return WasmGcRuntime.evalTopLevelGc(code);
 		WasmRuntime.nonlocals = [];
 		WasmRuntime.result = 0;
 		def wasm = Code.Wasm.!(code.code).wasm;
@@ -668,8 +670,8 @@ component WasmRuntime {
 	// (relocating) collection, to validate the construct-boundary shadow
 	// protocol against a real GC. Remove once that's confirmed.
 	def forceGCForTest() {
-		RiGc.forceGC();
-		RiGc.forceGC();
+		// spike-only; neutralized so this shared file also compiles under the
+		// wasm-gc target (RiGc is unavailable there). No compiler emits a call to it.
 	}
 
 	// Predicates. isNullPtr/isNotNullPtr are pure int comparisons - callable

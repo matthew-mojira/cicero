@@ -18,3 +18,13 @@ class WasmASTCompiler extends WasmCompiler {
 class WasmShadowStackCompiler extends WasmCompiler {
 	new(ast: AST, params: Array<string>, label: string) super() {}
 }
+
+class WasmGcBytecode { }
+
+class WasmGcCompiler extends WasmCompiler {
+	new(ast: AST, params: Array<string>, label: string) super() {}
+	def compileGc() -> WasmGcBytecode {
+		System.error("WasmGcCompiler", "compiling to wasm-gc not supported on this target");
+		return null;
+	}
+}

@@ -1,0 +1,612 @@
+// Function-table indices for WasmGcRuntime host calls (the eqref/Oop family).
+// Parallel to WasmFuncIds; separate component so the wasm-gc build resolves its
+// own host functions.
+component WasmGcFuncIds {
+	def GET_CONST: u32   = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getConstRef));
+	def GET_RESULT: u32  = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getResultRef));
+	def SET_RESULT: u32  = u32.view(CiWasmTarget.functionId(WasmGcRuntime.setResultRef));
+	def PUSH_ARG: u32    = u32.view(CiWasmTarget.functionId(WasmGcRuntime.pushArgRef));
+	def POP_ARG: u32     = u32.view(CiWasmTarget.functionId(WasmGcRuntime.popArgRef));
+
+	def IS_NULL: u32     = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isNullRef));
+	def IS_NOT_NULL: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isNotNullRef));
+	def IS_TRUE: u32     = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isTrueRef));
+	def IS_FALSE: u32    = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isFalseRef));
+	def IS_FUNC: u32     = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isFuncRef));
+	def IS_CLASS: u32    = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isClassRef));
+	def IS_STRING: u32   = u32.view(CiWasmTarget.functionId(WasmGcRuntime.isStringRef));
+
+	def GET_GLOBAL: u32          = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getGlobalRef));
+	def GET_GLOBAL_BY_INDEX: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getGlobalByIndexRef));
+	def GET_NONLOCAL: u32        = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getNonlocalRef));
+	def SET_GLOBAL: u32          = u32.view(CiWasmTarget.functionId(WasmGcRuntime.setGlobalRef));
+	def SET_GLOBAL_BY_INDEX: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.setGlobalByIndexRef));
+
+	def GET_FIELD: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.getFieldRef));
+	def SET_FIELD: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.setFieldRef));
+
+	def RAISE_TYPE: u32   = u32.view(CiWasmTarget.functionId(WasmGcRuntime.raiseTypeExceptionRef));
+	def RAISE_STRING: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.raiseStringRef));
+	def RAISE_MSG: u32    = u32.view(CiWasmTarget.functionId(WasmGcRuntime.raiseMsgRef));
+	def RAISE_FIELD: u32  = u32.view(CiWasmTarget.functionId(WasmGcRuntime.raiseMissingFieldRef));
+
+	def CALL_FUNC0: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc0Ref));
+	def CALL_FUNC1: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc1Ref));
+	def CALL_FUNC2: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc2Ref));
+	def CALL_FUNC3: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc3Ref));
+	def CALL_FUNC4: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc4Ref));
+	def CALL_FUNC5: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc5Ref));
+	def CALL_FUNC6: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc6Ref));
+	def CALL_FUNC7: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc7Ref));
+	def CALL_FUNC8: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc8Ref));
+	def CALL_FUNC9: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFunc9Ref));
+	def CALL_FUNC_REST_REV: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.callFuncRestRevRef));
+
+	def CREATE_FUNC0: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc0Ref));
+	def CREATE_FUNC1: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc1Ref));
+	def CREATE_FUNC2: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc2Ref));
+	def CREATE_FUNC3: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc3Ref));
+	def CREATE_FUNC4: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc4Ref));
+	def CREATE_FUNC5: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc5Ref));
+	def CREATE_FUNC6: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc6Ref));
+	def CREATE_FUNC7: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc7Ref));
+	def CREATE_FUNC8: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc8Ref));
+	def CREATE_FUNC9: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFunc9Ref));
+	def CREATE_FUNC_REST_REV: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createFuncRestRevRef));
+
+	def CREATE_OBJECT: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createObjectRef));
+	def CREATE_CLASS: u32  = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createClassRef));
+
+	def CREATE_LIST0: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList0Ref));
+	def CREATE_LIST1: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList1Ref));
+	def CREATE_LIST2: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList2Ref));
+	def CREATE_LIST3: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList3Ref));
+	def CREATE_LIST4: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList4Ref));
+	def CREATE_LIST5: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList5Ref));
+	def CREATE_LIST6: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList6Ref));
+	def CREATE_LIST7: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList7Ref));
+	def CREATE_LIST8: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList8Ref));
+	def CREATE_LIST9: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createList9Ref));
+	def CREATE_LIST_REST_REV: u32 = u32.view(CiWasmTarget.functionId(WasmGcRuntime.createListRestRevRef));
+}
+
+// Compiles from tier-1 bytecode (like WasmBytecodeCompiler) via CFGraph +
+// BeyondRelooper, but object handles on the Wasm operand stack and in locals are
+// eqref (Virgil Oop), not i32. No refcounting, no shadow stack, no liveness: the
+// engine roots everything. Block/function types use functionSigId/closureSigId
+// (0-based type-section indices) rather than functionTypeId.
+class WasmGcCompiler extends WasmCompiler {
+	def var ciceroBytecode: Bytecode;
+	def argScratch: Array<u32> = Array.new(9);
+	def var regionMode = false;
+	def var regionOffset = 0;
+
+	new(ast: AST, params: Array<string>, label: string) super(params, label) {
+		addConst(null); // consts[0] reserved (null sentinel), like the other tiers
+
+		scratch0 = addLocal("<receiver>"); // wasm param 0 = closure env slot
+
+		wasm.put_uleb32(1);            // 1 local group
+		def hole = wasm.skip_leb32();  // count, backpatched below
+		wasm.putb(0x6D);               // eqref
+
+		ciceroBytecode = BytecodeCompiler.new(ast, params, false, false).extract();
+		if (CiceroOptions.optimizeBytecode) ciceroBytecode.optimize();
+		locals.puta(ciceroBytecode.locals);
+		nonlocals.puta(ciceroBytecode.nonlocals);
+		consts.puta(ciceroBytecode.constPool);
+		strings.puta(ciceroBytecode.stringPool);
+		classholes.puta(ciceroBytecode.classPool);
+		funcholes.puta(ciceroBytecode.funcPool);
+
+		scratch1 = addLocal("<scratch1>");
+		for (i < 9) argScratch[i] = addLocal(Strings.format1("<arg%d>", i));
+
+		def br = BeyondRelooper.new(CFGraph.new(ciceroBytecode, true));
+		br.structuredControl();
+
+		if (CiceroOptions.traceWasmCompilation) {
+			System.puts("=== WasmGcCompiler: params=[");
+			for (i < params.length) { if (i > 0) System.puts(", "); System.puts(params[i]); }
+			System.puts("]\n--- bytecode ---\n");
+			ciceroBytecode.inspect();
+			System.puts("--- wasm structure ---\n");
+			br.display();
+			System.puts("---\n");
+		}
+
+		withGcBlock(fun {
+			handlerStack.push(blockDepth);
+			if (params.length > 9) {
+				for (i = params.length - 1; i >= 9; i--) {
+					emitCall(WasmGcFuncIds.POP_ARG);
+					wasm.putb(WasmOp.SET_LOCAL.opcode);
+					wasm.put_uleb32(u32.view(1 + i));
+				}
+			}
+			compileWasmStructure(br.output);
+			handlerStack.pop();
+		});
+
+		// exception epilogue: a guard's br left the exn (eqref) on the stack
+		emitCall(WasmGcFuncIds.SET_RESULT);
+		wasm.putb(WasmOp.I32_CONST.opcode);
+		wasm.putb(1); // exception
+
+		wasm.putb(WasmOp.END.opcode);
+
+		wasm.at(hole);
+		wasm.overwrite_uleb32(locals.length);
+	}
+
+	// Block/if/loop with a body type of ()->eqref or (eqref)->eqref, addressed by
+	// a 0-based type-section index (functionSigId, not functionTypeId).
+	def withGcControl<I, O>(emit: void -> void, opcode: WasmOp) {
+		def blockSig = CiWasmTarget.functionSigId<I, O>();
+		wasm.putb(opcode.opcode);
+		wasm.put_sleb32(blockSig);
+		blockDepth++;
+			emit();
+		wasm.putb(WasmOp.END.opcode);
+		blockDepth--;
+	}
+	def withGcBlock(emit: void -> void) { withGcControl<void, Oop>(emit, WasmOp.BLOCK); }
+	def withGcLoop(emit: void -> void)  { withGcControl<void, Oop>(emit, WasmOp.LOOP); }
+	// (eqref)->eqref if/else: the tested value enters as the block param.
+	def withGcIfElseVal(emitTrue: void -> void, emitFalse: void -> void) {
+		withGcControl<Oop, Oop>(fun {
+			emitTrue();
+			wasm.putb(WasmOp.ELSE.opcode);
+			emitFalse();
+		}, WasmOp.IF);
+	}
+	// ()->eqref if/else: the condition is consumed by the `if` itself.
+	def withGcIfElseVoid(emitTrue: void -> void, emitFalse: void -> void) {
+		withGcControl<void, Oop>(fun {
+			emitTrue();
+			wasm.putb(WasmOp.ELSE.opcode);
+			emitFalse();
+		}, WasmOp.IF);
+	}
+
+	def emitPushConstRef(val: Object) {
+		wasm.putb(WasmOp.I32_CONST.opcode);
+		wasm.put_sleb32(addConst(val));
+		emitCall(WasmGcFuncIds.GET_CONST);
+	}
+
+	// After a fallible host call that left [raised]: value is in resultObj.
+	def emitInterpretResultGc() {
+		withGcIfElseVoid(fun {
+			emitCall(WasmGcFuncIds.GET_RESULT);
+			emitJumpToExnHandler();
+		}, /* else */ fun {
+			emitCall(WasmGcFuncIds.GET_RESULT);
+		});
+	}
+
+	// [obj] -> [obj] if non-null, else br to handler with a fresh exn.
+	def emitRaiseIfNullGc(exn: string) {
+		wasmDup();
+		emitCall(WasmGcFuncIds.IS_NULL);
+		withGcIfElseVal(fun {
+			// null: drop obj, raise exn, br
+			wasm.putb(WasmOp.DROP.opcode);
+			emitPushString(exn);
+			emitCall(WasmGcFuncIds.RAISE_MSG);
+			emitJumpToExnHandler();
+		}, /* else */ fun { /* not null: obj forwarded */ });
+	}
+
+	// [result] -> [result] if field present; else load stashed obj (scratch1),
+	// raise a missing-field exn, br.
+	def emitAssertFieldGc(field: string) {
+		wasmDup();
+		emitCall(WasmGcFuncIds.IS_NULL);
+		withGcIfElseVal(fun {
+			wasm.putb(WasmOp.DROP.opcode);          // drop the null result
+			wasm.putb(WasmOp.GET_LOCAL.opcode);
+			wasm.put_uleb32(scratch1);              // obj
+			emitPushString(field);
+			emitCall(WasmGcFuncIds.RAISE_FIELD);
+			emitJumpToExnHandler();
+		}, /* else */ fun { /* present: result forwarded */ });
+	}
+
+	// [obj] -> [obj] if right type; else raise a type exn (obj is the actual value), br.
+	def emitAssertTypeGc(isTypeId: u32, expectedClass: Object) {
+		wasmDup();
+		emitCall(isTypeId);
+		withGcIfElseVal(fun { /* right type: obj forwarded */ }, /* else */ fun {
+			emitPushConstRef(expectedClass);
+			emitCall(WasmGcFuncIds.RAISE_TYPE);
+			emitJumpToExnHandler();
+		});
+	}
+
+	def compileWasmStructure(ws: WasmStructure) {
+		match (ws) {
+			Block(body) => withGcBlock(fun { compileWasmStructure(body); });
+			Loop(body)  => withGcLoop(fun { compileWasmStructure(body); });
+			If(peeksValue, bodyFallthrough, bodyBranch) => {
+				if (peeksValue) {
+					withGcIfElseVal(fun {
+						wasm.putb(WasmOp.DROP.opcode);
+						compileWasmStructure(bodyFallthrough);
+					}, /* else */ fun {
+						compileWasmStructure(bodyBranch);
+					});
+				} else {
+					withGcIfElseVoid(fun {
+						compileWasmStructure(bodyFallthrough);
+					}, /* else */ fun {
+						compileWasmStructure(bodyBranch);
+					});
+				}
+			}
+			Br(depth) => {
+				wasm.putb(WasmOp.BR.opcode);
+				wasm.put_uleb32(u32.!(depth));
+			}
+			Actions(actions) => compileActions(actions);
+			Seq(fst, snd) => { compileWasmStructure(fst); compileWasmStructure(snd); }
+			ReturnWithValue => {
+				if (regionMode) {
+					// inside a try/catch region: value already on the stack, falls through.
+				} else {
+					emitCall(WasmGcFuncIds.SET_RESULT);
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.putb(0); // OK
+					wasm.putb(WasmOp.RETURN.opcode);
+					wasm.putb(WasmOp.UNREACHABLE.opcode);
+				}
+			}
+			ReturnWithException => {
+				emitCall(WasmGcFuncIds.SET_RESULT);
+				wasm.putb(WasmOp.I32_CONST.opcode);
+				wasm.putb(1); // exception
+			}
+			Fallthrough => ;
+		}
+	}
+
+	def compileRegion(absStart: int, absEnd: int) {
+		def slice = Bytecode.new(
+			Ranges.dup(ciceroBytecode.instrs[absStart ... absEnd]),
+			ciceroBytecode.locals, ciceroBytecode.nonlocals, ciceroBytecode.params,
+			ciceroBytecode.stringPool, ciceroBytecode.constPool, ciceroBytecode.classPool,
+			ciceroBytecode.funcPool, [],
+			Ranges.dup(ciceroBytecode.sourceMap[(absStart >> 2) ... (absEnd >> 2)]));
+		def br = BeyondRelooper.new(CFGraph.new(slice, true));
+		br.structuredControl();
+
+		def savedOffset = regionOffset, savedMode = regionMode;
+		regionOffset = absStart;
+		regionMode = true;
+		compileWasmStructure(br.output);
+		regionOffset = savedOffset;
+		regionMode = savedMode;
+	}
+
+	def compileActions(bb: BasicBlock) {
+		def bc = Ranges.dup(bb.bytes);
+		var pc = 0;
+		while (pc < bc.length) {
+			def ins = Ref<Instruction>.at(bc, pc);
+			def opcode = ins.opcode;
+			def operand = ins.operand;
+
+			match (opcode) {
+				NOP => ;
+				LOAD_CONST => {
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand + 1); // consts[0] is the reserved null const
+					emitCall(WasmGcFuncIds.GET_CONST);
+				}
+				LOAD_GLOBAL => {
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					emitCall(WasmGcFuncIds.GET_GLOBAL);
+					emitRaiseIfNullGc(Exceptions.unboundGlobal(ciceroBytecode.stringPool[operand]));
+				}
+				LOAD_GLOBAL_BY_INDEX => {
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					emitCall(WasmGcFuncIds.GET_GLOBAL_BY_INDEX);
+				}
+				LOAD_LOCAL => {
+					wasm.putb(WasmOp.GET_LOCAL.opcode);
+					wasm.put_uleb32(u32.!(operand + 1));
+					emitRaiseIfNullGc(Exceptions.unboundLocal(ciceroBytecode.locals[operand]));
+				}
+				LOAD_LOCAL_SAFE => {
+					wasm.putb(WasmOp.GET_LOCAL.opcode);
+					wasm.put_uleb32(u32.!(operand + 1));
+				}
+				LOAD_FIELD => {
+					wasm.putb(WasmOp.TEE_LOCAL.opcode);
+					wasm.put_uleb32(scratch1);       // stash obj for the error path
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					emitCall(WasmGcFuncIds.GET_FIELD);
+					emitAssertFieldGc(ciceroBytecode.stringPool[operand]);
+				}
+				LOAD_NONLOCAL => {
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(addString(ciceroBytecode.nonlocals[operand]));
+					emitCall(WasmGcFuncIds.GET_NONLOCAL);
+				}
+				STORE_GLOBAL => {
+					wasm.putb(WasmOp.SET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					wasm.putb(WasmOp.GET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);
+					emitCall(WasmGcFuncIds.SET_GLOBAL);
+					wasm.putb(WasmOp.DROP.opcode); // passthrough; STORE_GLOBAL pushes nothing back
+				}
+				STORE_GLOBAL_BY_INDEX => {
+					wasm.putb(WasmOp.SET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					wasm.putb(WasmOp.GET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);
+					emitCall(WasmGcFuncIds.SET_GLOBAL_BY_INDEX);
+					wasm.putb(WasmOp.DROP.opcode);
+				}
+				STORE_LOCAL => {
+					wasm.putb(WasmOp.SET_LOCAL.opcode);
+					wasm.put_uleb32(u32.!(operand + 1));
+				}
+				STORE_FIELD => {
+					// stack: [..., val_orig, obj, val_dupe]
+					wasm.putb(WasmOp.SET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);       // pop val_dupe
+					wasm.putb(WasmOp.TEE_LOCAL.opcode);
+					wasm.put_uleb32(scratch1);       // stash obj (for error path); [..., val_orig, obj]
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);        // [..., val_orig, obj, fieldIdx]
+					wasm.putb(WasmOp.GET_LOCAL.opcode);
+					wasm.put_uleb32(scratch0);       // [..., val_orig, obj, fieldIdx, val]
+					emitCall(WasmGcFuncIds.SET_FIELD); // [..., val_orig, setFieldResult]
+					emitAssertFieldGc(ciceroBytecode.stringPool[operand]);
+					wasm.putb(WasmOp.DROP.opcode);   // setFieldResult aliases val_orig; net [..., val_orig]
+				}
+				CALL => {
+					if (operand <= 9) {
+						wasm.putb(WasmOp.CALL.opcode);
+						match (operand) {
+							0 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC0);
+							1 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC1);
+							2 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC2);
+							3 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC3);
+							4 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC4);
+							5 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC5);
+							6 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC6);
+							7 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC7);
+							8 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC8);
+							9 => wasm.put_uleb32(WasmGcFuncIds.CALL_FUNC9);
+						}
+						emitInterpretResultGc();
+					} else {
+						for (i < operand - 9) emitCall(WasmGcFuncIds.PUSH_ARG);
+						wasm.putb(WasmOp.I32_CONST.opcode);
+						wasm.put_sleb32(operand - 9);
+						emitCall(WasmGcFuncIds.CALL_FUNC_REST_REV);
+						emitInterpretResultGc();
+					}
+				}
+				JUMP => ;
+				JUMP_IF_FALSE => {
+					emitCall(WasmGcFuncIds.IS_TRUE);
+				}
+				JUMP_IF_TRUE_PEEK => {
+					wasmDup();
+					emitCall(WasmGcFuncIds.IS_FALSE);
+				}
+				JUMP_IF_FALSE_PEEK => {
+					wasmDup();
+					emitCall(WasmGcFuncIds.IS_TRUE);
+				}
+				RAISE => {
+					wasmDup();
+					emitCall(WasmGcFuncIds.IS_STRING);
+					withGcIfElseVal(fun {
+						emitCall(WasmGcFuncIds.RAISE_STRING);
+					}, /* else */ fun {
+						emitPushConstRef(ClassObjects.classStr);
+						emitCall(WasmGcFuncIds.RAISE_TYPE);
+					});
+					emitJumpToExnHandler();
+				}
+				TRY => {
+					def sig = CiWasmTarget.functionSigId<void, Oop>();
+					wasm.putb(WasmOp.BLOCK.opcode); wasm.put_sleb32(sig); blockDepth++; // outer
+					wasm.putb(WasmOp.BLOCK.opcode); wasm.put_sleb32(sig); blockDepth++; // handler
+					handlerStack.push(blockDepth);
+				}
+				CATCH => {
+					def catchAbs = regionOffset + bb.startPc + pc;
+					def handlerAbs = catchAbs + 8;
+					def jumpIns = Ref<Instruction>.at(ciceroBytecode.instrs, catchAbs + 4);
+					def endAbs = handlerAbs + i24.view(jumpIns.operand);
+
+					wasm.putb(WasmOp.BR.opcode); wasm.put_uleb32(1); // normal: br outer
+					wasm.putb(WasmOp.END.opcode); blockDepth--;       // close handler
+					handlerStack.pop();
+					compileRegion(handlerAbs, endAbs);
+					wasm.putb(WasmOp.END.opcode); blockDepth--;       // close outer
+				}
+				ASSERT_FUNC => {
+					emitAssertTypeGc(WasmGcFuncIds.IS_FUNC, ClassObjects.classFunc);
+				}
+				CREATE_OBJECT => {
+					emitAssertTypeGc(WasmGcFuncIds.IS_CLASS, ClassObjects.classClass);
+					emitCall(WasmGcFuncIds.CREATE_OBJECT);
+					emitInterpretResultGc();
+				}
+				CREATE_CLASS => {
+					wasm.putb(WasmOp.I32_CONST.opcode);
+					wasm.put_sleb32(operand);
+					emitCall(WasmGcFuncIds.CREATE_CLASS);
+					emitInterpretResultGc();
+				}
+				CREATE_LIST => {
+					if (operand <= 9) {
+						wasm.putb(WasmOp.CALL.opcode);
+						match (operand) {
+							0 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST0);
+							1 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST1);
+							2 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST2);
+							3 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST3);
+							4 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST4);
+							5 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST5);
+							6 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST6);
+							7 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST7);
+							8 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST8);
+							9 => wasm.put_uleb32(WasmGcFuncIds.CREATE_LIST9);
+						}
+					} else {
+						for (i < operand - 9) emitCall(WasmGcFuncIds.PUSH_ARG);
+						wasm.putb(WasmOp.I32_CONST.opcode);
+						wasm.put_sleb32(operand - 9);
+						emitCall(WasmGcFuncIds.CREATE_LIST_REST_REV);
+					}
+				}
+				CREATE_FUNC => {
+					def funchole = ciceroBytecode.funcPool[operand];
+					var nonlocalCount = funchole.nonlocals.length;
+					for (i < funchole.nonlocals.length) {
+						if (Strings.equal(funchole.nonlocals[i], funchole.id)) nonlocalCount--;
+					}
+					if (nonlocalCount <= 9) {
+						for (i = nonlocalCount - 1; i >= 0; i--) {
+							wasm.putb(WasmOp.SET_LOCAL.opcode);
+							wasm.put_uleb32(argScratch[i]);
+						}
+						wasm.putb(WasmOp.I32_CONST.opcode);
+						wasm.put_sleb32(operand);
+						for (i < nonlocalCount) {
+							wasm.putb(WasmOp.GET_LOCAL.opcode);
+							wasm.put_uleb32(argScratch[i]);
+						}
+						match (nonlocalCount) {
+							0 => emitCall(WasmGcFuncIds.CREATE_FUNC0);
+							1 => emitCall(WasmGcFuncIds.CREATE_FUNC1);
+							2 => emitCall(WasmGcFuncIds.CREATE_FUNC2);
+							3 => emitCall(WasmGcFuncIds.CREATE_FUNC3);
+							4 => emitCall(WasmGcFuncIds.CREATE_FUNC4);
+							5 => emitCall(WasmGcFuncIds.CREATE_FUNC5);
+							6 => emitCall(WasmGcFuncIds.CREATE_FUNC6);
+							7 => emitCall(WasmGcFuncIds.CREATE_FUNC7);
+							8 => emitCall(WasmGcFuncIds.CREATE_FUNC8);
+							9 => emitCall(WasmGcFuncIds.CREATE_FUNC9);
+						}
+					} else {
+						for (i < nonlocalCount - 9) emitCall(WasmGcFuncIds.PUSH_ARG);
+						for (i = 8; i >= 0; i--) {
+							wasm.putb(WasmOp.SET_LOCAL.opcode);
+							wasm.put_uleb32(argScratch[i]);
+						}
+						wasm.putb(WasmOp.I32_CONST.opcode);
+						wasm.put_sleb32(operand);
+						for (i < 9) {
+							wasm.putb(WasmOp.GET_LOCAL.opcode);
+							wasm.put_uleb32(argScratch[i]);
+						}
+						wasm.putb(WasmOp.I32_CONST.opcode);
+						wasm.put_sleb32(nonlocalCount - 9);
+						emitCall(WasmGcFuncIds.CREATE_FUNC_REST_REV);
+					}
+				}
+				POP => {
+					for (i < operand) wasm.putb(WasmOp.DROP.opcode);
+				}
+				DUPE => {
+					match (operand) {
+						0 => wasmDup();
+						1 => {
+							// [..., a, b] -> [..., a, b, a]
+							wasm.putb(WasmOp.SET_LOCAL.opcode);
+							wasm.put_uleb32(scratch0); // pop b
+							wasm.putb(WasmOp.SET_LOCAL.opcode);
+							wasm.put_uleb32(scratch1); // pop a
+							wasm.putb(WasmOp.GET_LOCAL.opcode);
+							wasm.put_uleb32(scratch1); // a
+							wasm.putb(WasmOp.GET_LOCAL.opcode);
+							wasm.put_uleb32(scratch0); // b
+							wasm.putb(WasmOp.GET_LOCAL.opcode);
+							wasm.put_uleb32(scratch1); // a
+						}
+						_ => System.error("compile error", "wasm-gc: DUPE at unsupported depth");
+					}
+				}
+				SWAP => {
+					match (operand) {
+						1 => wasmSwap();
+						_ => System.error("compile error", "wasm-gc: SWAP at unsupported depth");
+					}
+				}
+				RETURN => ;
+				RETURN_INIT => System.error("unimplemented", "wasm-gc: class-init chaining not compiled here");
+			}
+			pc += 4;
+		}
+	}
+
+	def compileGc() -> WasmGcBytecode {
+		def bytes = wasm.extract();
+		if (CiceroOptions.traceWasmCompilation) {
+			System.puts(Strings.format1("--- wasm-gc raw bytes (%d) ---\n", bytes.length));
+		}
+		// new_func reads the code from linear memory; under wasm-gc a plain
+		// Virgil array lives in the GC heap (Pointer.atContents would trap), so
+		// copy into an off-heap buffer first.
+		def code = RiRuntime.allocBytes(bytes.length);
+		for (i < bytes.length) code[i] = bytes[i];
+
+		var sig: int;
+		match (params.length) {
+			0 => sig = CiWasmTarget.closureSigId<void, bool>();
+			1 => sig = CiWasmTarget.closureSigId<Oop, bool>();
+			2 => sig = CiWasmTarget.closureSigId<(Oop, Oop), bool>();
+			3 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop), bool>();
+			4 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop), bool>();
+			5 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop, Oop), bool>();
+			6 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop, Oop, Oop), bool>();
+			7 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>();
+			8 => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>();
+			_ => sig = CiWasmTarget.closureSigId<(Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>();
+		}
+		def fid = wave.new_func(sig, Pointer.atContents(code), code.length);
+		if (fid < 0) {
+			System.puts("wasm-gc: generated function failed validation\n");
+			System.error("failed validation", "wasm-gc generated function failed validation");
+		}
+		var func: WasmGcFunction;
+		match (params.length) {
+			0 => func = WasmGcFunction.Func0(CiRuntime.forgeClosure<void, void, bool>(Pointer.NULL + fid, ()));
+			1 => func = WasmGcFunction.Func1(CiRuntime.forgeClosure<void, Oop, bool>(Pointer.NULL + fid, ()));
+			2 => func = WasmGcFunction.Func2(CiRuntime.forgeClosure<void, (Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			3 => func = WasmGcFunction.Func3(CiRuntime.forgeClosure<void, (Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			4 => func = WasmGcFunction.Func4(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			5 => func = WasmGcFunction.Func5(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			6 => func = WasmGcFunction.Func6(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			7 => func = WasmGcFunction.Func7(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			8 => func = WasmGcFunction.Func8(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			9 => func = WasmGcFunction.Func9(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+			_ => func = WasmGcFunction.FuncN(CiRuntime.forgeClosure<void, (Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop, Oop), bool>(Pointer.NULL + fid, ()));
+		}
+		return WasmGcBytecode.new(
+			func,
+			locals.extract(),
+			nonlocals.extract(),
+			strings.extract(),
+			consts.extract(),
+			classholes.extract(),
+			funcholes.extract(),
+			label);
+	}
+}

@@ -69,6 +69,10 @@ function run_tests() {
         # run test
 	if [ "$TEST_TARGET" = "wasm-wave" ]; then
 		$WIZENG $WIZENG_OPTIONS $BINARY -tier=$TEST_TIER $DEPS $test_prog > $U/$TEST_PROG.out 2> $U/$TEST_PROG.err
+	elif [ "$TEST_TARGET" = "wasm-gc" ]; then
+		# wasm-gc needs the engine's gc extension; wasi file I/O reads via a
+		# preopened root, so DEPS/test_prog absolute paths resolve under --dir=/
+		$WIZENG --ext:gc --dir=/ $WIZENG_OPTIONS $BINARY -tier=$TEST_TIER $DEPS $test_prog > $U/$TEST_PROG.out 2> $U/$TEST_PROG.err
 	else
         $BINARY -tier=$TEST_TIER $DEPS $test_prog > $U/$TEST_PROG.out 2> $U/$TEST_PROG.err
 	fi
@@ -96,6 +100,8 @@ run(){
         TEST_TARGET=$target
         if [ "$TEST_TARGET" = "wasm-wave" ]; then
             BINARY=$BIN/cicero.wasm
+        elif [ "$TEST_TARGET" = "wasm-gc" ]; then
+            BINARY=$BIN/cicero-wasm-gc.wasm
         else
         BINARY=$BIN/cicero.$target
         fi

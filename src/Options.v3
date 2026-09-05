@@ -20,6 +20,12 @@ component CiceroOptions {
 	// build.sh via -redef-field (TIER2=shadow-mv), which also requires a v3c whose
 	// Wasm backend lowers multi-result returns.
 	def useMultiValueReturn = false;
+	// true: WasmGcCompiler - JIT code holds real engine-traced GC references (Wasm-GC
+	// eqref/Oop) instead of refcounted objects[] indices or shadow-stacked raw pointers.
+	// No refcounting, no shadow stack, no liveness analysis (the engine roots everything).
+	// Requires the wasm-gc target + a v3c with the Cicero wasm-gc intrinsics. Overrides the
+	// other wasm-backend selectors. Set by build.sh via -redef-field (TIER2=wasm-gc).
+	def useWasmGc = false;
 
 	/* tracing */
 	def traceFunctionCalls = false;
