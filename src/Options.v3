@@ -68,6 +68,8 @@ component CLOptions {
 			"Force program to return 0 in known failure conditions (e.g. parse error, unhandled exception). This is useful for fuzz testing, where nonzero exit codes denote some internal failure in the engine which should not happen.");
 	def DO_NOT_EVALUATE = ciceroOpt.newBoolOption("do-not-evaluate", false,
 			"Load program and compile it, but stop short of evaluating it.");
+	def PROFILE_PHASES = ciceroOpt.newBoolOption("profile-phases", false,
+			"Print aggregate phase timings (loadcore/compile/wasmcompile/eval/print/internal_total, in us) for benchmarking.");
 	def parse(args: Array<string>) -> Array<string> {
 		return opt.parse(args);
 	}

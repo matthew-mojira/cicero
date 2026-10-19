@@ -32,8 +32,16 @@ def main(args: Array<string>) -> int {
 		return 1;
 	}
 
+	def profilePhases = CLOptions.PROFILE_PHASES.get();
+	var phaseStart = 0;
+	if (profilePhases) phaseStart = System.ticksUs();
+
 	initRuntime();
+
+	var tCore = 0;
+	if (profilePhases) tCore = System.ticksUs();
 	loadCore();
+	if (profilePhases) ProfilePhaseTimes.loadcore_us += System.ticksUs() - tCore;
 
 	def FAILURE = if(CLOptions.FUZZING.get(), 0, 1);
 
@@ -52,18 +60,33 @@ def main(args: Array<string>) -> int {
 			def exprs = reader.getExprs();
 			for (expr in exprs) {
 				// compile to bytecode/wasm
+				var tc = 0;
+				if (profilePhases) tc = System.ticksUs();
 				expr.compile([], TopLevel.name, true, false);
+				if (profilePhases) {
+					def dt = System.ticksUs() - tc;
+					if (tier == 2) ProfilePhaseTimes.wasmcompile_us += dt;
+					else ProfilePhaseTimes.compile_us += dt;
+				}
 
 				if (!CLOptions.DO_NOT_EVALUATE.get()) {
 					// evaluate
-					match (evalTopLevel(expr)) {
+					var te = 0;
+					if (profilePhases) te = System.ticksUs();
+					def evalResult = evalTopLevel(expr);
+					if (profilePhases) ProfilePhaseTimes.eval_us += System.ticksUs() - te;
+					match (evalResult) {
 						Exn(exn) => {
 							exn.print();
 							return FAILURE;
 						}
 						OK(val) => {
-							if (!CLOptions.SUPPRESS_OUTPUT.get())
+							if (!CLOptions.SUPPRESS_OUTPUT.get()) {
+								var tp = 0;
+								if (profilePhases) tp = System.ticksUs();
 								System.puts(Strings.format1("=> %s\n", val.display()));
+								if (profilePhases) ProfilePhaseTimes.print_us += System.ticksUs() - tp;
+							}
 						}
 						// `return` at a top-level is the equivalent of aborting cicero completely.
 						Return(val) => return abortCicero(val);
@@ -119,6 +142,11 @@ def main(args: Array<string>) -> int {
 				System.ln();
 			}
 		}
+	}
+
+	if (profilePhases) {
+		ProfilePhaseTimes.internal_total_us += System.ticksUs() - phaseStart;
+		ProfilePhaseTimes.printStats();
 	}
 
 	if (CiceroOptions.profileStaticBytecode) {

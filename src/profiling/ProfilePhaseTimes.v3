@@ -1,0 +1,22 @@
+// Aggregate wall-clock phase timers for benchmarking (enabled by -profile-phases).
+// Emits one "<name> <microseconds>" line per phase, parsed by bench/phases/run_phases.py.
+// Phases are disjoint guest-side segments; internal_total_us is a cross-check total.
+component ProfilePhaseTimes {
+	var loadcore_us: int;		// loadCore(): parse+compile+eval of the embedded core library
+	var compile_us: int;		// tier-1 AST->bytecode compilation of top-level inputs
+	var wasmcompile_us: int;	// tier-2 AST->wasm compile + wave.new_func request
+	var eval_us: int;		// evalTopLevel over all inputs
+	var print_us: int;		// display()/puts of results (0 under -suppress-output)
+	var internal_total_us: int;	// wall clock across the whole guest run, for cross-check
+
+	def printStats() {
+		def sb = StringBuilder.new();
+		sb.put1("loadcore_us %d\n", loadcore_us);
+		sb.put1("compile_us %d\n", compile_us);
+		sb.put1("wasmcompile_us %d\n", wasmcompile_us);
+		sb.put1("eval_us %d\n", eval_us);
+		sb.put1("print_us %d\n", print_us);
+		sb.put1("internal_total_us %d\n", internal_total_us);
+		System.puts(sb.extract());
+	}
+}
