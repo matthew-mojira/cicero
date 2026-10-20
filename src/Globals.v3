@@ -1,5 +1,5 @@
 component Globals {
-	def globals: FastMap<string, Object> = FastMaps.newStringMap();
+	def globals: StringFastMap<Object> = FastMaps.newStringMap();
 
 	def storeGlobal(id: string, v: Object) -> int {
 		return globals.storeKey(id, v);

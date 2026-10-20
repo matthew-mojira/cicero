@@ -1,0 +1,109 @@
+// A HashMap specialized to string keys: Strings.hash and Strings.equal are direct calls
+// (inlinable), not closure calls. Same table layout and iteration order as HashMap.
+class StringMap<V> {
+	private var table: Array<StringMapEntry<V>>;	// lazily allocated hashtable
+	private var cache: StringMapEntry<V>;		// last entry found or set
+
+	// Get the value for {key}, or the default value of {V} if absent.
+	def [key: string] -> V {
+		var e = find(key);
+		if (e != null) return e.val;
+		var none: V;
+		return none;
+	}
+	// Set the value for {key}, overwriting any previous value.
+	def [key: string] = val: V {
+		var c = cache;
+		if (c == null && table == null) {
+			cache = StringMapEntry.new(key, val, null);
+			return;
+		}
+		if (c != null && (c.key == key || Strings.equal(c.key, key))) {
+			c.val = val;
+			return;
+		}
+		if (table == null) {
+			table = Array.new(16);
+			if (c != null) insert(c);
+			insert(cache = StringMapEntry.new(key, val, null));
+			return;
+		}
+		var hashval = dohash(key);
+		var i = 0;
+		for (e = table[hashval]; e != null; e = e.next) {
+			if (Strings.equal(e.key, key)) {
+				e.val = val;
+				cache = e;
+				return;
+			}
+			i++;
+		}
+		table[hashval] = cache = StringMapEntry.new(key, val, table[hashval]);
+		if (i > 4 && table.length < 1001) balance();
+	}
+	// Return the entry for {key} (caching it), or null if absent.
+	def find(key: string) -> StringMapEntry<V> {
+		var c = cache;
+		if (c != null && (c.key == key || Strings.equal(c.key, key))) return c;
+		if (table != null) {
+			for (e = table[dohash(key)]; e != null; e = e.next) {
+				if (e.key == key || Strings.equal(e.key, key)) {
+					cache = e;
+					return e;
+				}
+			}
+		}
+		return null;
+	}
+	// Check whether {key} has a value, without updating the cache.
+	def has(key: string) -> bool {
+		var c = cache;
+		if (c != null && (c.key == key || Strings.equal(c.key, key))) return true;
+		if (table == null) return false;
+		for (e = table[dohash(key)]; e != null; e = e.next) {
+			if (e.key == key || Strings.equal(e.key, key)) return true;
+		}
+		return false;
+	}
+	// Apply {func} to every (key, value) pair, in HashMap's iteration order.
+	def apply(func: (string, V) -> void) {
+		if (table == null) {
+			if (cache != null) func(cache.key, cache.val);
+			return;
+		}
+		for (b in table) {
+			for (e = b; e != null; e = e.next) func(e.key, e.val);
+		}
+	}
+	// List of keys, in the same order as {Maps.keyList} on a HashMap.
+	def keyList() -> List<string> {
+		var list: List<string>;
+		if (table == null) {
+			if (cache != null) list = List.new(cache.key, list);
+			return list;
+		}
+		for (b in table) {
+			for (e = b; e != null; e = e.next) list = List.new(e.key, list);
+		}
+		return list;
+	}
+	private def insert(e: StringMapEntry<V>) {
+		var hashval = dohash(e.key);
+		e.next = table[hashval];
+		table[hashval] = e;
+	}
+	private def dohash(key: string) -> int {
+		return Strings.hash(key) & (table.length - 1);
+	}
+	private def balance() {
+		var old = table, olen = old.length;
+		table = Array.new(olen * 4);
+		for (i < olen) {
+			for (e = old[i]; e != null; e = e.next) {
+				var hashval = dohash(e.key);
+				table[hashval] = StringMapEntry.new(e.key, e.val, table[hashval]);
+			}
+		}
+	}
+}
+class StringMapEntry<V>(key: string, var val: V, var next: StringMapEntry<V>) { }

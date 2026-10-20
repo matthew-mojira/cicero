@@ -46,7 +46,7 @@
  */
 class Object {
 	private var cls: ClassObject;
-	private def fields: FastMap<string, Object> = FastMaps.newStringMap();
+	private def fields: StringFastMap<Object> = FastMaps.newStringMap();
 
 	new() {}
 

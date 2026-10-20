@@ -57,8 +57,53 @@ class FastMap<K, V>(hash: K -> int, equals: (K, K) -> bool) {
 	}
 }
 
+// A FastMap specialized to string keys, with one hash probe per lookup.
+class StringFastMap<V> {
+	private def values: Vector<V> = Vector.new();
+	private def indices = StringMap<int>.new();
+
+	def storeKey(key: string, val: V) -> int {
+		var e = indices.find(key);
+		if (e != null) {
+			values[e.val] = val;
+			return e.val;
+		}
+		var idx = values.length;
+		indices[key] = idx;
+		values.put(val);
+		return idx;
+	}
+	def storeIndex(idx: int, val: V) {
+		values[idx] = val;
+	}
+	def loadKey(key: string) -> Maybe<V> {
+		var e = indices.find(key);
+		if (e != null) return Maybe.Just(values[e.val]);
+		return Maybe.Nothing;
+	}
+	def loadIndex(idx: int) -> V {
+		return values[idx];
+	}
+	def hasKey(key: string) -> bool {
+		return indices.has(key);
+	}
+	def getIndex(key: string) -> Maybe<int> {
+		var e = indices.find(key);
+		if (e != null) return Maybe.Just(e.val);
+		return Maybe.Nothing;
+	}
+	def keyList() -> List<string> {
+		return indices.keyList();
+	}
+	def each(f: (int, V) -> void) {
+		for (i < values.length) {
+			f(i, values[i]);
+		}
+	}
+}
+
 component FastMaps {
-	def newStringMap<V>() -> FastMap<string, V> {
-		return FastMap.new(Strings.hash, Strings.equal);
+	def newStringMap<V>() -> StringFastMap<V> {
+		return StringFastMap.new();
 	}
 }
