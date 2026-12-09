@@ -635,7 +635,7 @@ class Parser extends TextReader {
 						if (np.is_float) {
 							// double
 							var fval = NumberParserValue.Float.!(np.val);
-							var dval = DoubleParserHelper.f64(fval.sign, fval.exp, fval.mantissa);
+							var dval = double.view(fval.bits);
 							if (string_value.length == np.pos) {
 								expr = AST.new(ASTData.Lit(DoubleObjects.fromDouble(dval)), range);
 								strIndex = 2;
