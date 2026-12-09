@@ -189,10 +189,16 @@ class WasmBytecodeCompiler extends WasmCompiler {
 					wasm.put_sleb32(operand + 1); // consts[0] is the reserved null const
 				}
 				LOAD_GLOBAL => {
+					def id = ciceroBytecode.stringPool[operand];
 					wasm.putb(WasmOp.I32_CONST.opcode);
-					wasm.put_sleb32(operand);
-					emitCall(WasmFuncIds.GET_GLOBAL);
-					emitRaiseIfNull(Exceptions.unboundGlobal(ciceroBytecode.stringPool[operand]));
+					if (CiceroOptions.useStaticGlobalIndices) {
+						wasm.put_sleb32(Globals.reserveGlobal(id));
+						emitCall(WasmFuncIds.GET_GLOBAL_BY_INDEX);
+					} else {
+						wasm.put_sleb32(operand);
+						emitCall(WasmFuncIds.GET_GLOBAL);
+					}
+					emitRaiseIfNull(Exceptions.unboundGlobal(id));
 				}
 				LOAD_GLOBAL_BY_INDEX => {
 					wasm.putb(WasmOp.I32_CONST.opcode);
@@ -230,10 +236,11 @@ class WasmBytecodeCompiler extends WasmCompiler {
 					wasm.putb(WasmOp.SET_LOCAL.opcode);
 					wasm.put_uleb32(scratch0);
 					wasm.putb(WasmOp.I32_CONST.opcode);
-					wasm.put_sleb32(operand);
+					if (CiceroOptions.useStaticGlobalIndices) wasm.put_sleb32(Globals.reserveGlobal(ciceroBytecode.stringPool[operand]));
+					else wasm.put_sleb32(operand);
 					wasm.putb(WasmOp.GET_LOCAL.opcode);
 					wasm.put_uleb32(scratch0);
-					emitCall(WasmFuncIds.SET_GLOBAL);
+					emitCall(if(CiceroOptions.useStaticGlobalIndices, WasmFuncIds.SET_GLOBAL_BY_INDEX, WasmFuncIds.SET_GLOBAL));
 					emitDecref(); // setGlobal is a passthrough (returns objIdx unchanged); bytecode's STORE_GLOBAL doesn't push anything back
 				}
 				STORE_GLOBAL_BY_INDEX => {

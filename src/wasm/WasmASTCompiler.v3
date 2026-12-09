@@ -66,8 +66,8 @@ class WasmASTCompiler extends WasmCompiler {
 					emitRaiseIfNull(Exceptions.unboundLocal(id));
  				}
   				Global => {
-					emitPushString(id);
- 					emitCall(WasmFuncIds.GET_GLOBAL);
+					emitPushGlobalSlot(id);
+ 					emitCall(if(CiceroOptions.useStaticGlobalIndices, WasmFuncIds.GET_GLOBAL_BY_INDEX, WasmFuncIds.GET_GLOBAL));
 
 					emitRaiseIfNull(Exceptions.unboundGlobal(id));
 				}
@@ -90,9 +90,9 @@ class WasmASTCompiler extends WasmCompiler {
 					emitIncref();
  				}
  				Global => {
-					emitPushString(id);
+					emitPushGlobalSlot(id);
 					compileAST(val);
- 					emitCall(WasmFuncIds.SET_GLOBAL);
+ 					emitCall(if(CiceroOptions.useStaticGlobalIndices, WasmFuncIds.SET_GLOBAL_BY_INDEX, WasmFuncIds.SET_GLOBAL));
 				}
  				Nonlocal => System.error("compile error", "illegal case on varset: Nonlocal");
  			}
@@ -258,10 +258,10 @@ class WasmASTCompiler extends WasmCompiler {
 						Global => {
 							wasm.putb(WasmOp.SET_LOCAL.opcode);
 							wasm.put_uleb32(scratch0);
-							emitPushString(id);
+							emitPushGlobalSlot(id);
 							wasm.putb(WasmOp.GET_LOCAL.opcode);
 							wasm.put_uleb32(scratch0);
-							emitCall(WasmFuncIds.SET_GLOBAL);
+							emitCall(if(CiceroOptions.useStaticGlobalIndices, WasmFuncIds.SET_GLOBAL_BY_INDEX, WasmFuncIds.SET_GLOBAL));
 							emitDecref(); // setGlobal is a passthrough; discard its returned handle
 						}
 						Nonlocal => System.error("compile error", "illegal case on catch: Nonlocal");

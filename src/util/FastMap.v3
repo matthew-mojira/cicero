@@ -76,6 +76,15 @@ class StringFastMap<V> {
 	def storeIndex(idx: int, val: V) {
 		values[idx] = val;
 	}
+	// Index for {key}, adding a default-valued slot if absent.
+	def reserveKey(key: string) -> int {
+		var e = indices.find(key);
+		if (e != null) return e.val;
+		var idx = values.length, none: V;
+		indices[key] = idx;
+		values.put(none);
+		return idx;
+	}
 	def loadKey(key: string) -> Maybe<V> {
 		var e = indices.find(key);
 		if (e != null) return Maybe.Just(values[e.val]);

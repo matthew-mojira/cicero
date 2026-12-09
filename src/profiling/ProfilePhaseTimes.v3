@@ -10,7 +10,7 @@ component ProfilePhaseTimes {
 	var internal_total_us: int;	// wall clock across the whole guest run, for cross-check
 	var init_us: int;		// initRuntime(): builtin globals
 	var read_parse_us: int;		// fileLoad + Parser of the input files
-	var entry_abs_us: int;		// System.ticksUs() at main() entry (absolute, low 32 bits), for startup time
+	var entry_abs_us: int;		// low 32 bits of the absolute System.ticksUs() at main() entry
 
 	def printStats() {
 		def sb = StringBuilder.new();

@@ -7,9 +7,15 @@ component Globals {
 
 	def loadGlobal(id: string) -> Maybe<(Object, int)> {
 		match (globals.loadKey(id)) {
-			Just(obj) => return Maybe.Just((obj, globals.getIndex(id).fromJust()));
-			Nothing => return Maybe.Nothing;
+			Just(obj) => if (obj != null) return Maybe.Just((obj, globals.getIndex(id).fromJust()));
+			Nothing => ;
 		}
+		return Maybe.Nothing; // absent, or reserved but unset
+	}
+
+	// Returns the slot index for {id}, adding a slot if it is absent. A new slot holds null until a value is stored.
+	def reserveGlobal(id: string) -> int {
+		return globals.reserveKey(id);
 	}
 
 	/* Optimized functions that bypass the map lookup for globals

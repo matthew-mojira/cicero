@@ -272,6 +272,12 @@ class WasmCompiler {
 		wasm.putb(WasmOp.I32_CONST.opcode);
 		wasm.put_sleb32(addString(str));
 	}
+	// Pushes the operand for global {id}: its slot index, or its string index when useStaticGlobalIndices is off.
+	def emitPushGlobalSlot(id: string) {
+		if (!CiceroOptions.useStaticGlobalIndices) return emitPushString(id);
+		wasm.putb(WasmOp.I32_CONST.opcode);
+		wasm.put_sleb32(Globals.reserveGlobal(id));
+	}
 
 	// assert field present in object. Callers stash the object handle in scratch1
 	// before calling this (for the error-message path); this owns that stash's

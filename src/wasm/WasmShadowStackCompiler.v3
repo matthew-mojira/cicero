@@ -894,8 +894,13 @@ class WasmShadowStackCompiler extends WasmCompiler {
 				LOAD_GLOBAL => {
 					emitLivepointGuard(atPc, 0, fun {
 						wasm.putb(WasmOp.I32_CONST.opcode);
-						wasm.put_sleb32(operand);
-						emitCall(WasmFuncIds.GET_GLOBAL_PTR);
+						if (CiceroOptions.useStaticGlobalIndices) {
+							wasm.put_sleb32(Globals.reserveGlobal(ciceroBytecode.stringPool[operand]));
+							emitCall(WasmFuncIds.GET_GLOBAL_BY_INDEX_PTR);
+						} else {
+							wasm.put_sleb32(operand);
+							emitCall(WasmFuncIds.GET_GLOBAL_PTR);
+						}
 					});
 					applyEffect(atPc, 1);
 					emitRaiseIfNullPtr(Exceptions.unboundGlobal(ciceroBytecode.stringPool[operand]));
@@ -943,10 +948,11 @@ class WasmShadowStackCompiler extends WasmCompiler {
 						wasm.putb(WasmOp.SET_LOCAL.opcode);
 						wasm.put_uleb32(scratch0); // pop value
 						wasm.putb(WasmOp.I32_CONST.opcode);
-						wasm.put_sleb32(operand);
+						if (CiceroOptions.useStaticGlobalIndices) wasm.put_sleb32(Globals.reserveGlobal(ciceroBytecode.stringPool[operand]));
+						else wasm.put_sleb32(operand);
 						wasm.putb(WasmOp.GET_LOCAL.opcode);
 						wasm.put_uleb32(scratch0); // push value back
-						emitCall(WasmFuncIds.SET_GLOBAL_PTR);
+						emitCall(if(CiceroOptions.useStaticGlobalIndices, WasmFuncIds.SET_GLOBAL_BY_INDEX_PTR, WasmFuncIds.SET_GLOBAL_PTR));
 					});
 					wasm.putb(WasmOp.DROP.opcode); // passthrough; STORE_GLOBAL doesn't push anything back
 					applyEffect(atPc, -1);

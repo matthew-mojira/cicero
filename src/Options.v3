@@ -20,6 +20,7 @@ component CiceroOptions {
 	// build.sh via -redef-field (TIER2=shadow-mv), which also requires a v3c whose
 	// Wasm backend lowers multi-result returns.
 	def useMultiValueReturn = false;
+	def useStaticGlobalIndices = true; // tier 2 reserves global slots at compile time and accesses globals by index
 
 	/* tracing */
 	def traceFunctionCalls = false;
