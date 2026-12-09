@@ -67,8 +67,6 @@ class DoubleObject(val: double) extends Object {
 
 	def do_sin() -> Result {
 		var x = normalize_angle(this.val);
-		if (CiceroOptions.sanityChecks && x == 1.0)
-			System.error("internal error", "DoubleObject.do_sin: unable to compute sin");
 
 		var result = 0.0;
 		var sign = 1.0;
@@ -88,8 +86,6 @@ class DoubleObject(val: double) extends Object {
 
 	def do_cos() -> Result {
 		var x = normalize_angle(this.val);
-		if (CiceroOptions.sanityChecks && x == -1.0)
-			System.error("internal error", "DoubleObject.do_sin: unable to compute cos");
 
 		var result = 0.0;
 		var sign = 1.0;
