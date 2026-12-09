@@ -8,6 +8,9 @@ component ProfilePhaseTimes {
 	var eval_us: int;		// evalTopLevel over all inputs
 	var print_us: int;		// display()/puts of results (0 under -suppress-output)
 	var internal_total_us: int;	// wall clock across the whole guest run, for cross-check
+	var init_us: int;		// initRuntime(): builtin globals
+	var read_parse_us: int;		// fileLoad + Parser of the input files
+	var entry_abs_us: int;		// System.ticksUs() at main() entry (absolute, low 32 bits), for startup time
 
 	def printStats() {
 		def sb = StringBuilder.new();
@@ -17,6 +20,9 @@ component ProfilePhaseTimes {
 		sb.put1("eval_us %d\n", eval_us);
 		sb.put1("print_us %d\n", print_us);
 		sb.put1("internal_total_us %d\n", internal_total_us);
+		sb.put1("init_us %d\n", init_us);
+		sb.put1("read_parse_us %d\n", read_parse_us);
+		sb.put1("entry_abs_us %d\n", entry_abs_us);
 		System.puts(sb.extract());
 	}
 }

@@ -10,6 +10,7 @@ def evalTopLevel(expr: CodeObject) -> Result {
 }
 
 def main(args: Array<string>) -> int {
+	def entryUs = System.ticksUs();
 	def files = CLOptions.parse(args);
 
 	if (CLOptions.VERSION.get()) {
@@ -34,9 +35,13 @@ def main(args: Array<string>) -> int {
 
 	def profilePhases = CLOptions.PROFILE_PHASES.get();
 	var phaseStart = 0;
-	if (profilePhases) phaseStart = System.ticksUs();
+	if (profilePhases) {
+		phaseStart = System.ticksUs();
+		ProfilePhaseTimes.entry_abs_us = entryUs;
+	}
 
 	initRuntime();
+	if (profilePhases) ProfilePhaseTimes.init_us += System.ticksUs() - phaseStart;
 
 	var tCore = 0;
 	if (profilePhases) tCore = System.ticksUs();
@@ -48,6 +53,8 @@ def main(args: Array<string>) -> int {
 	// evaluate files (if present)
 	for (filename in files) {
 		// read in file
+		var tr = 0;
+		if (profilePhases) tr = System.ticksUs();
 		def file = System.fileLoad(filename);
 		if (file == null) {
 			System.puts(Strings.format1("init error: unable to load file %s", filename));
@@ -58,6 +65,7 @@ def main(args: Array<string>) -> int {
 		if (reader.ok) {
 			if (CLOptions.CHECK_SYNTAX.get()) continue;
 			def exprs = reader.getExprs();
+			if (profilePhases) ProfilePhaseTimes.read_parse_us += System.ticksUs() - tr;
 			for (expr in exprs) {
 				// compile to bytecode/wasm
 				var tc = 0;
