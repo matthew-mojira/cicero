@@ -234,27 +234,12 @@ component WasmRuntime {
 
 	def callFuncN(fvIdx: int, args: Array<int>) -> bool { /* returns if exception */
 		def fv = FuncObject.!(objects[fvIdx]);
-		def params = fv.params, code = fv.code;
+		def params = fv.params;
 
 		// evaluate argument values
-		var argv: Array<(string, Object)>;
-
-		if (fv.instanceOf(ClassObjects.classMethod)) {
-			argv = Array.new(args.length + 1);
-			for (i < args.length) {
-				def arg = args[i];
-				if (i < params.length) // avoid out of bounds but don't raise exception
-					argv[i + 1] = (params[i], objects[arg]);
-			}
-			argv[0] = ("self", MethodObject.!(fv).obj);
-		} else {
-			argv = Array.new(args.length);
-			for (i < args.length) {
-				def arg = args[i];
-				if (i < params.length) // avoid out of bounds but don't raise exception
-					argv[i] = (params[i], objects[arg]);
-			}
-		}
+		def argv = argsWithSelf(fv, args.length);
+		def off = argv.length - args.length;
+		for (i < args.length) argv[off + i] = objects[args[i]];
 
 		decref(fvIdx);
 		for (i < args.length) decref(args[i]);
@@ -265,36 +250,35 @@ component WasmRuntime {
 			return true;
 		}
 
-		match (invokeCode(code, argv, fv.nonlocals)) {
-			OK(v) => {
-				result = alloc(v);
-				return false;
-			}
-			Exn(e) => {
-				result = alloc(e);
-				return true;
-			}
-			_ => {
-				System.error("internal error", "evaluation of frame returned uncomputed");
-				return false;
-			}
-		}
+		def r = invokeCode(fv.code, argv, fv.nonlocals);
+		result = alloc(r.0);
+		return r.1;
+	}
+
+	// Argument array for a call to {fv}: {n} slots, plus a leading `self` for a method.
+	def argsWithSelf(fv: FuncObject, n: int) -> Array<Object> {
+		if (!MethodObject.?(fv)) return Array<Object>.new(n);
+		def argv = Array<Object>.new(n + 1);
+		argv[0] = MethodObject.!(fv).obj;
+		return argv;
 	}
 
 	// A Wasm-tier call target is always Wasm-compiled or a Virgil builtin.
-	def invokeCode(code: CodeObject, argv: Array<(string, Object)>, nonlocals: Array<(string, Object)>) -> Result {
-		var res: Result;
+	// Returns (value, raised).
+	def invokeCode(code: CodeObject, argv: Array<Object>, nonlocals: Array<(string, Object)>) -> (Object, bool) {
+		var r: (Object, bool);
 		match (code.code) {
-			Virgil(fn) => res = fn(Arrays.map(argv, fun(p: (string, Object)) => p.1));
-			Wasm => res = invokeWasm(Code.Wasm.!(code.code).wasm, argv, nonlocals);
-			_ => {
-				System.error("internal error", "WasmRuntime.invokeCode: unsupported code tier");
-				res = Result.Uncomputed;
+			Virgil(fn) => match (fn(argv)) {
+				OK(v) => r = (v, false);
+				Exn(e) => r = (e, true);
+				_ => System.error("internal error", "evaluation of builtin returned uncomputed");
 			}
+			Wasm(wasm) => r = invokeWasm(wasm, argv, nonlocals);
+			_ => System.error("internal error", "WasmRuntime.invokeCode: unsupported code tier");
 		}
 		// record this frame as the exception unwinds through it, mirroring VM.rethrow
-		if (Result.Exn.?(res)) Result.Exn.!(res).exn.stacktrace.put((currentLabel, ExnObjects.wasmUnknownLoc));
-		return res;
+		if (r.1) ExnObject.!(r.0).stacktrace.put((currentLabel, ExnObjects.wasmUnknownLoc));
+		return r;
 	}
 
 	def findNonlocal(id: string) -> Object { // FIXME don't use string
@@ -308,7 +292,7 @@ component WasmRuntime {
 
 	// No frame object needed here: recursion already rides the native Virgil
 	// call stack (compiled Wasm code calls back into invokeCode via callFuncN).
-	def invokeWasm(wasm: WasmBytecode, args: Array<(string, Object)>, nonlocals: Array<(string, Object)>) -> Result {
+	def invokeWasm(wasm: WasmBytecode, args: Array<Object>, nonlocals: Array<(string, Object)>) -> (Object, bool) {
 		def oldNonlocals    = WasmRuntime.nonlocals;
 		def oldLabel        = WasmRuntime.currentLabel;
 		def oldStrings      = WasmRuntime.strings;
@@ -342,16 +326,16 @@ component WasmRuntime {
 		// WasmRuntime.objects indices - CiceroOptions.useShadowStack is a
 		// compile-time constant, so only one side of each `if` here actually
 		// ships in a given build.
-		var arg0: int = if(args.length > 0, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[0].1), WasmRuntime.alloc(args[0].1)));
-		var arg1: int = if(args.length > 1, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[1].1), WasmRuntime.alloc(args[1].1)));
-		var arg2: int = if(args.length > 2, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[2].1), WasmRuntime.alloc(args[2].1)));
-		var arg3: int = if(args.length > 3, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[3].1), WasmRuntime.alloc(args[3].1)));
-		var arg4: int = if(args.length > 4, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[4].1), WasmRuntime.alloc(args[4].1)));
-		var arg5: int = if(args.length > 5, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[5].1), WasmRuntime.alloc(args[5].1)));
-		var arg6: int = if(args.length > 6, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[6].1), WasmRuntime.alloc(args[6].1)));
-		var arg7: int = if(args.length > 7, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[7].1), WasmRuntime.alloc(args[7].1)));
-		var arg8: int = if(args.length > 8, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[8].1), WasmRuntime.alloc(args[8].1)));
-		var arg9: int = if(args.length > 9, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[9].1), WasmRuntime.alloc(args[9].1)));
+		var arg0: int = if(args.length > 0, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[0]), WasmRuntime.alloc(args[0])));
+		var arg1: int = if(args.length > 1, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[1]), WasmRuntime.alloc(args[1])));
+		var arg2: int = if(args.length > 2, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[2]), WasmRuntime.alloc(args[2])));
+		var arg3: int = if(args.length > 3, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[3]), WasmRuntime.alloc(args[3])));
+		var arg4: int = if(args.length > 4, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[4]), WasmRuntime.alloc(args[4])));
+		var arg5: int = if(args.length > 5, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[5]), WasmRuntime.alloc(args[5])));
+		var arg6: int = if(args.length > 6, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[6]), WasmRuntime.alloc(args[6])));
+		var arg7: int = if(args.length > 7, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[7]), WasmRuntime.alloc(args[7])));
+		var arg8: int = if(args.length > 8, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[8]), WasmRuntime.alloc(args[8])));
+		var arg9: int = if(args.length > 9, if(CiceroOptions.useShadowStack, WasmRuntime.objToPtr(args[9]), WasmRuntime.alloc(args[9])));
 
 		var exn: bool;
 		match (wasm.f) {
@@ -367,7 +351,7 @@ component WasmRuntime {
 			Func9(f) => exn = f(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 			FuncN(f) => {
 				// >9-param entry point. Shadow-stack mode uses xargsObjs (real,
-				// GC-scanned Objects - args[9+i].1 is already one, no raw-pointer
+				// GC-scanned Objects - args[9+i] is already one, no raw-pointer
 				// round-trip needed) instead of xargs (a plain ArrayStack<int>,
 				// unsafe for raw pointers - see xargsObjs's own doc comment).
 				// baseDepth, not empty(): an outer call's pending rest-args may be under ours.
@@ -375,7 +359,7 @@ component WasmRuntime {
 					def baseDepth = WasmRuntime.xargsObjs.top;
 					def numRest = args.length - 9;
 					for (i < numRest)
-						WasmRuntime.xargsObjs.push(args[9 + i].1);
+						WasmRuntime.xargsObjs.push(args[9 + i]);
 					exn = f(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 					if (CiceroOptions.sanityChecks && WasmRuntime.xargsObjs.top != baseDepth) {
 						System.puts("internal error: WasmRuntime.xargsObjs did not return to its pre-call depth\n");
@@ -385,7 +369,7 @@ component WasmRuntime {
 					def baseDepth = WasmRuntime.xargs.top;
 					def numRest = args.length - 9;
 					for (i < numRest)
-						WasmRuntime.xargs.push(WasmRuntime.alloc(args[9 + i].1));
+						WasmRuntime.xargs.push(WasmRuntime.alloc(args[9 + i]));
 					exn = f(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 					if (CiceroOptions.sanityChecks && WasmRuntime.xargs.top != baseDepth) {
 						System.puts("internal error: WasmRuntime.xargs did not return to its pre-call depth\n");
@@ -395,12 +379,6 @@ component WasmRuntime {
 			}
 		}
 		def resultObj = if(CiceroOptions.useShadowStack, WasmRuntime.ptrToObj(WasmRuntime.result), WasmRuntime.objects[WasmRuntime.result]);
-		var res: Result;
-		if (exn) {
-			res = Result.Exn(ExnObject.!(resultObj));
-		} else {
-			res = Result.OK(resultObj);
-		}
 
 		WasmRuntime.nonlocals    = oldNonlocals;
 		WasmRuntime.currentLabel = oldLabel;
@@ -414,7 +392,7 @@ component WasmRuntime {
 		WasmRuntime.constsPtr    = oldConstsPtr;
 		WasmRuntime.result       = oldResult;
 
-		return res;
+		return (resultObj, exn);
 	}
 
 	// Tier 2's top-level entry point, VM.eval()'s counterpart; no caller to
@@ -549,12 +527,8 @@ component WasmRuntime {
 		// may involve reinitializing some fields
 		for (cls in classes.reverse().extract()) {
 			if (cls.init != null) {
-				def args: Array<(string, Object)> = [("self", obj)];
-				match (invokeCode(cls.init.code, args, [])) {
-					OK => ;
-					Exn(e) => return (true, e);
-					_ => System.error("internal error", "class init returned uncomputed");
-				}
+				def r = invokeCode(cls.init.code, [obj], []);
+				if (r.1) return (true, r.0);
 			}
 		}
 		return (false, obj);
@@ -870,32 +844,17 @@ component WasmRuntime {
 	// the classic convention; see CiceroOptions.useMultiValueReturn.
 	def callFuncNObjsMv(fnObj: Object, args: Array<Object>) -> (int, bool) {
 		def fv = FuncObject.!(fnObj);
-		def params = fv.params, code = fv.code;
-
-		var argv: Array<(string, Object)>;
-		if (fv.instanceOf(ClassObjects.classMethod)) {
-			argv = Array.new(args.length + 1);
-			for (i < args.length) {
-				if (i < params.length) argv[i + 1] = (params[i], args[i]);
-			}
-			argv[0] = ("self", MethodObject.!(fv).obj);
-		} else {
-			argv = Array.new(args.length);
-			for (i < args.length) {
-				if (i < params.length) argv[i] = (params[i], args[i]);
-			}
-		}
+		def params = fv.params;
 
 		if (args.length != params.length) {
 			def obj = ExnObjects.fromWasm(Exceptions.arityMismatch(params.length, args.length));
 			return (objToPtr(obj), true);
 		}
 
-		match (invokeCode(code, argv, fv.nonlocals)) {
-			OK(v) => { return (objToPtr(v), false); }
-			Exn(e) => { return (objToPtr(e), true); }
-			_ => { System.error("internal error", "evaluation of frame returned uncomputed"); return (0, false); }
-		}
+		var argv = args;
+		if (MethodObject.?(fv)) argv = Arrays.prepend(MethodObject.!(fv).obj, args);
+		def r = invokeCode(fv.code, argv, fv.nonlocals);
+		return (objToPtr(r.0), r.1);
 	}
 
 	// Same reasoning as callFunc0Ptr..9Ptr above: convert every raw pointer
