@@ -16,20 +16,23 @@ class DataflowAnalysis<S> {
 	def runKildall(cfg: CFGraph, seeds: Array<BasicBlock>, bottom: S, initial: S,
 	               flow: (BasicBlock, S) -> S, neighbors: BasicBlock -> Array<BasicBlock>,
 	               join: (S, S) -> S, eq: (S, S) -> bool) -> HashMap<BasicBlock, S> {
-		def worklist: HashSet<BasicBlock> = HashSet.new(BasicBlock.hash, BasicBlock.==);
+		def worklist = ArrayStack<BasicBlock>.new();
+		def queued: HashMap<BasicBlock, bool> = HashMap.new(BasicBlock.hash, BasicBlock.==);
 		def states: HashMap<BasicBlock, S> = HashMap.new(BasicBlock.hash, BasicBlock.==);
 
 		for (i < cfg.basicBlocks.length) {
 			def bb = cfg.basicBlocks[i];
 			states[bb] = bottom;
-			worklist.add(bb);
+			worklist.push(bb);
+			queued[bb] = true;
 		}
 		for (bb in seeds) states[bb] = initial;
 
 		if (traceKildall) System.puts("START ANALYSIS!!\n");
 
-		while (worklist.size() > 0) {
+		while (!worklist.empty()) {
 			def bb = worklist.pop();
+			queued[bb] = false;
 			if (traceKildall) System.puts(Strings.format1("Working on: %d\n", bb.startPc));
 
 			def edgeState = flow(bb, states[bb]);
@@ -40,7 +43,10 @@ class DataflowAnalysis<S> {
 				if (!eq(states[nb], edgeState)) {
 					if (traceKildall) System.puts("...UPDATE!");
 					states[nb] = newState;
-					worklist.add(nb);
+					if (!queued[nb]) {
+						worklist.push(nb);
+						queued[nb] = true;
+					}
 				}
 				if (traceKildall) System.ln();
 			}
