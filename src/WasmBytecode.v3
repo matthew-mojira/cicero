@@ -6,7 +6,10 @@ class WasmBytecode(
                 constPool:  Array<Object>,
                 classPool:  Array<ClassObject -> ClassObject>,
                 funcPool:   Array<ASTData.Func>,
-                label:      string
+                label:      string,
+		fid:        int,  // table index of the generated function
+		arity:      int,  // Wasm params excluding the receiver
+		wid:        int   // shadow-stack mode: index into WasmRuntime.gLabels
 		) // XXX no sourcemap
 {}
 

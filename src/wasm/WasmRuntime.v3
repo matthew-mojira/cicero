@@ -14,8 +14,31 @@ component WasmRuntime {
 	var refcounts: Vector<int>;                        // parallel to objects
 	var freelist: ArrayStack<int> = ArrayStack.new();   // reusable objects[] indices
 	var constPoolLen: int;                              // objects[0 .. constPoolLen) exempt from refcounting
-	var constsPtr: Array<Object>;                       // shadow-stack mode: this frame's own const pool, for LOAD_CONST
+	var constsPtr: Array<Object>;                       // set by invokeWasm and evalTopLevel, never read
 	var result: int;
+
+	// Shadow-stack mode: runtime-wide pools, indexed by immediates baked into generated code.
+	def gConsts: Vector<Object> = Vector.new();
+	def gStrings: Vector<string> = Vector.new();
+	def gStringIdx: HashMap<string, int> = Strings.newMap();
+	def gFuncholes: Vector<ASTData.Func> = Vector.new();
+	def gClassholes: Vector<ClassObject -> ClassObject> = Vector.new();
+	// Labels of compiled functions. Each function's prologue sets currentWid and its epilogues restore it.
+	def gLabels: Vector<string> = Vector.new();
+	var currentWid: int = -1;
+	def resultAddr() -> int { return int.view(Pointer.atField(WasmRuntime.result) - Pointer.NULL); }
+	def currentWidAddr() -> int { return int.view(Pointer.atField(WasmRuntime.currentWid) - Pointer.NULL); }
+	def curLabel() -> string {
+		if (!CiceroOptions.useShadowStack) return currentLabel;
+		return if(currentWid < 0, null, gLabels[currentWid]);
+	}
+	def addGlobalString(str: string) -> int {
+		if (gStringIdx.has(str)) return gStringIdx[str];
+		def idx = gStrings.length;
+		gStrings.put(str);
+		gStringIdx[str] = idx;
+		return idx;
+	}
 	var xargs: ArrayStack<int> = ArrayStack.new(); // ArrayStack so `.top` gives a depth mark for reentrant calls
 
 	def pushArg(idx: int) => xargs.push(idx);
@@ -250,7 +273,7 @@ component WasmRuntime {
 			return true;
 		}
 
-		def r = invokeCode(fv.code, argv, fv.nonlocals);
+		def r = invokeCode(fv.code, argv, fv.nonlocals, fv);
 		result = alloc(r.0);
 		return r.1;
 	}
@@ -265,7 +288,7 @@ component WasmRuntime {
 
 	// A Wasm-tier call target is always Wasm-compiled or a Virgil builtin.
 	// Returns (value, raised).
-	def invokeCode(code: CodeObject, argv: Array<Object>, nonlocals: Array<(string, Object)>) -> (Object, bool) {
+	def invokeCode(code: CodeObject, argv: Array<Object>, nonlocals: Array<(string, Object)>, closure: Object) -> (Object, bool) {
 		var r: (Object, bool);
 		match (code.code) {
 			Virgil(fn) => match (fn(argv)) {
@@ -273,11 +296,15 @@ component WasmRuntime {
 				Exn(e) => r = (e, true);
 				_ => System.error("internal error", "evaluation of builtin returned uncomputed");
 			}
-			Wasm(wasm) => r = invokeWasm(wasm, argv, nonlocals);
+			Wasm(wasm) => {
+				// a shadow-stack callee records this frame itself, in its exception epilogue
+				if (CiceroOptions.useShadowStack) return invokeWasmShadow(wasm, closure, argv);
+				r = invokeWasm(wasm, argv, nonlocals);
+			}
 			_ => System.error("internal error", "WasmRuntime.invokeCode: unsupported code tier");
 		}
 		// record this frame as the exception unwinds through it, mirroring VM.rethrow
-		if (r.1) ExnObject.!(r.0).stacktrace.put((currentLabel, ExnObjects.wasmUnknownLoc));
+		if (r.1) ExnObject.!(r.0).stacktrace.put((curLabel(), ExnObjects.wasmUnknownLoc));
 		return r;
 	}
 
@@ -398,6 +425,15 @@ component WasmRuntime {
 	// Tier 2's top-level entry point, VM.eval()'s counterpart; no caller to
 	// restore ambient state to afterward.
 	def evalTopLevel(code: CodeObject) -> Result {
+		// with no GC, give back the half of the heap that Semispace.init reserved as to-space
+		if (CiceroOptions.shadowStackNoGc) CiRuntime.heapEndLoc.store(CiRuntime.HEAP_END);
+		if (CiceroOptions.useShadowStack) {
+			currentWid = -1; // no caller frame to record
+			def r = callWasm(Code.Wasm.!(code.code).wasm, null, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+			def obj = ptrToObj(r.0);
+			if (r.1) return Result.Exn(ExnObject.!(obj));
+			return Result.OK(obj);
+		}
 		WasmRuntime.nonlocals = [];
 		WasmRuntime.result = 0;
 		def wasm = Code.Wasm.!(code.code).wasm;
@@ -527,8 +563,14 @@ component WasmRuntime {
 		// may involve reinitializing some fields
 		for (cls in classes.reverse().extract()) {
 			if (cls.init != null) {
-				def r = invokeCode(cls.init.code, [obj], []);
-				if (r.1) return (true, r.0);
+				if (CiceroOptions.useShadowStack && Code.Wasm.?(cls.init.code.code)) {
+					def wasm = Code.Wasm.!(cls.init.code.code).wasm;
+					def r = callWasm(wasm, cls.init, objToPtr(obj), 0, 0, 0, 0, 0, 0, 0, 0);
+					if (r.1) return (true, ptrToObj(r.0));
+				} else {
+					def r = invokeCode(cls.init.code, [obj], [], cls.init);
+					if (r.1) return (true, r.0);
+				}
 			}
 		}
 		return (false, obj);
@@ -607,13 +649,14 @@ component WasmRuntime {
 
 	// LOAD_CONST can't bake a raw pointer directly into the Wasm bytecode as an
 	// i32.const immediate - Wasm code is immutable, so a relocating collection
-	// would leave it stale with no way to fix it up. constsPtr (an ordinary,
-	// already-Virgil-traced Array<Object> owned by this frame's WasmBytecode) is
-	// the same kind of stable indirection as the index-mode objects[] vector;
-	// this just does the equivalent lookup-by-index, freshly, on every access.
+	// would leave it stale with no way to fix it up. Instead the constant is
+	// looked up in gConsts, a GC-traced vector, on every access.
 	def getConstPtr(idx: int) -> int {
-		return objToPtr(constsPtr[idx]);
+		return objToPtr(gConsts[idx]);
 	}
+
+	// Linear-memory address of SHADOW_STACK_CUR, for inline frame alloc and free in generated code.
+	def shadowStackCurAddr() -> int { return int.view(CiRuntime.SHADOW_STACK_CUR_PTR - Pointer.NULL); }
 
 	// Reserves {numSlots} shadow-stack slots and returns the frame's base
 	// address (as a raw int, like everything else here). Mirrors
@@ -654,11 +697,13 @@ component WasmRuntime {
 	def isTruePtr(ptr: int)    -> bool => ptrToObj(ptr).isTrue();
 	def isFalsePtr(ptr: int)   -> bool => !ptrToObj(ptr).isTrue();
 	def isFuncPtr(ptr: int)    -> bool => ptrToObj(ptr).instanceOf(ClassObjects.classFunc);
+	// Whether {ptr} is a FuncObject, which gives the same answer as isFuncPtr. Never allocates.
+	def isFuncObjPtr(ptr: int) -> bool => FuncObject.?(ptrToObj(ptr));
 	def isClassPtr(ptr: int)   -> bool => ptrToObj(ptr).instanceOf(ClassObjects.classClass);
 	def isStringPtr(ptr: int)  -> bool => ptrToObj(ptr).instanceOf(ClassObjects.classStr);
 
 	def getGlobalPtr(idx: int) -> int {
-		def id = strings[idx];
+		def id = gStrings[idx];
 		def obj = Globals.loadGlobal(id).maybe(null, fun(p: (Object, int)) => p.0);
 		return objToPtr(obj);
 	}
@@ -666,13 +711,13 @@ component WasmRuntime {
 		return objToPtr(Globals.loadGlobalByIndex(idx));
 	}
 	def getNonlocalPtr(idx: int) -> int {
-		def id = strings[idx];
+		def id = gStrings[idx];
 		def obj = findNonlocal(id);
 		return objToPtr(obj);
 	}
 	def setGlobalPtr(strIdx: int, ptr: int) -> int {
 		def obj = ptrToObj(ptr);
-		def id = strings[strIdx];
+		def id = gStrings[strIdx];
 		Globals.storeGlobal(id, obj);
 		return ptr;
 	}
@@ -694,12 +739,12 @@ component WasmRuntime {
 		return objToPtr(exn);
 	}
 	def raiseMsgPtr(strIdx: int) -> int {
-		def exn = ExnObjects.fromWasm(strings[strIdx]);
+		def exn = ExnObjects.fromWasm(gStrings[strIdx]);
 		return objToPtr(exn);
 	}
 	def raiseMissingFieldPtr(objPtr: int, strIdx: int) -> int {
 		def obj = ptrToObj(objPtr);
-		def str = strings[strIdx];
+		def str = gStrings[strIdx];
 		def msg = Exceptions.missingField(obj, str);
 		def exn = ExnObjects.fromWasm(msg);
 		return objToPtr(exn);
@@ -715,40 +760,131 @@ component WasmRuntime {
 	// after the first unprotected across that allocation - if it triggered a
 	// collection, a later ptrToObj(args[i]) call would dereference a stale,
 	// possibly-moved address.
-	def callFunc0Ptr(func: int) => callFuncNObjs(ptrToObj(func), []);
+	//
+	// Each wrapper first tries a direct call, which passes the raw pointers to a
+	// Wasm callee whose compiled arity matches.
+	//
+	// Whether {func} is a Wasm function that takes {n} args directly, in at most nine Wasm params.
+	def canCallDirect(func: int, n: int) -> bool {
+		def fv = FuncObject.!(ptrToObj(func));
+		if (!Code.Wasm.?(fv.code.code) || fv.params.length != n) return false;
+		def arity = Code.Wasm.!(fv.code.code).wasm.arity;
+		return arity <= 9 && arity == n + if(MethodObject.?(fv), 1, 0);
+	}
+	// Calls a callee accepted by canCallDirect, with a method's bound object prepended. Returns (value, raised).
+	def callDirect(func: int, a0: int, a1: int, a2: int, a3: int, a4: int, a5: int, a6: int, a7: int, a8: int) -> (int, bool) {
+		def fv = FuncObject.!(ptrToObj(func));
+		def wasm = Code.Wasm.!(fv.code.code).wasm;
+		if (MethodObject.?(fv)) return callWasm(wasm, fv, objToPtr(MethodObject.!(fv).obj), a0, a1, a2, a3, a4, a5, a6, a7);
+		return callWasm(wasm, fv, a0, a1, a2, a3, a4, a5, a6, a7, a8);
+	}
+	def callDirectB(func: int, a0: int, a1: int, a2: int, a3: int, a4: int, a5: int, a6: int, a7: int, a8: int) -> bool {
+		def r = callDirect(func, a0, a1, a2, a3, a4, a5, a6, a7, a8);
+		result = r.0;
+		return r.1;
+	}
+	// Calls shadow-stack function {wasm} with {closure} as receiver and p0..p8 as its Wasm params.
+	// Params past the ninth must already be on xargsObjs. Returns (value, raised).
+	def callWasm(wasm: WasmBytecode, closure: Object, p0: int, p1: int, p2: int, p3: int, p4: int, p5: int, p6: int, p7: int, p8: int) -> (int, bool) {
+		def exn = callWasmB(wasm, closure, p0, p1, p2, p3, p4, p5, p6, p7, p8);
+		return (result, exn);
+	}
+	def callWasmB(wasm: WasmBytecode, closure: Object, p0: int, p1: int, p2: int, p3: int, p4: int, p5: int, p6: int, p7: int, p8: int) -> bool {
+		def fp = Pointer.NULL + wasm.fid;
+		match (wasm.arity) {
+			0 => return CiRuntime.forgeClosure<Object, void, bool>(fp, closure)();
+			1 => return CiRuntime.forgeClosure<Object, int, bool>(fp, closure)(p0);
+			2 => return CiRuntime.forgeClosure<Object, (int, int), bool>(fp, closure)(p0, p1);
+			3 => return CiRuntime.forgeClosure<Object, (int, int, int), bool>(fp, closure)(p0, p1, p2);
+			4 => return CiRuntime.forgeClosure<Object, (int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3);
+			5 => return CiRuntime.forgeClosure<Object, (int, int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3, p4);
+			6 => return CiRuntime.forgeClosure<Object, (int, int, int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3, p4, p5);
+			7 => return CiRuntime.forgeClosure<Object, (int, int, int, int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3, p4, p5, p6);
+			8 => return CiRuntime.forgeClosure<Object, (int, int, int, int, int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3, p4, p5, p6, p7);
+			_ => return CiRuntime.forgeClosure<Object, (int, int, int, int, int, int, int, int, int), bool>(fp, closure)(p0, p1, p2, p3, p4, p5, p6, p7, p8);
+		}
+	}
+	// Calls shadow-stack function {wasm} with {closure} as receiver and {args} as its params. Returns (value, raised).
+	def invokeWasmShadow(wasm: WasmBytecode, closure: Object, args: Array<Object>) -> (Object, bool) {
+		// push the rest args before converting the others to pointers
+		def baseDepth = xargsObjs.top;
+		for (i = 9; i < args.length; i++) xargsObjs.push(args[i]);
+		var p = Array<int>.new(9);
+		for (i = 0; i < args.length && i < 9; i++) p[i] = objToPtr(args[i]);
+		def r = callWasm(wasm, closure, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+		if (CiceroOptions.sanityChecks && xargsObjs.top != baseDepth)
+			System.error("internal error", "WasmRuntime.xargsObjs did not return to its pre-call depth");
+		return (ptrToObj(r.0), r.1);
+	}
+	// For generated code: the fid of {fnPtr} when it takes {n} args directly, the negated
+	// fid for a method, whose bound object goes first, and 0 otherwise.
+	def resolveCallPtr(fnPtr: int, n: int) -> int {
+		def o = ptrToObj(fnPtr);
+		if (!FuncObject.?(o)) return 0;
+		def fv = FuncObject.!(o);
+		if (!Code.Wasm.?(fv.code.code) || fv.params.length != n) return 0;
+		def wasm = Code.Wasm.!(fv.code.code).wasm;
+		if (MethodObject.?(fv)) return if(wasm.arity == n + 1 && wasm.arity <= 9, -wasm.fid, 0);
+		return if(wasm.arity == n, wasm.fid, 0);
+	}
+	def methodSelfPtr(fnPtr: int) -> int {
+		return objToPtr(MethodObject.!(ptrToObj(fnPtr)).obj);
+	}
+	def getNonlocalIdxPtr(closurePtr: int, k: int) -> int {
+		return objToPtr(FuncObject.!(ptrToObj(closurePtr)).nonlocalVals[k]);
+	}
+	// Called by the exception epilogue after it restores currentWid. Records the caller's frame. May allocate.
+	def appendTracePtr(exnPtr: int) -> int {
+		def e = ExnObject.!(ptrToObj(exnPtr));
+		if (currentWid >= 0) e.stacktrace.put((gLabels[currentWid], ExnObjects.wasmUnknownLoc));
+		return objToPtr(e);
+	}
+	def callFunc0Ptr(func: int) -> bool {
+		if (canCallDirect(func, 0)) return callDirectB(func, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+		return callFuncNObjs(ptrToObj(func), []);
+	}
 	def callFunc1Ptr(func: int, o0: int) -> bool {
+		if (canCallDirect(func, 1)) return callDirectB(func, o0, 0, 0, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0);
 		return callFuncNObjs(f, [a0]);
 	}
 	def callFunc2Ptr(func: int, o0: int, o1: int) -> bool {
+		if (canCallDirect(func, 2)) return callDirectB(func, o0, o1, 0, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1);
 		return callFuncNObjs(f, [a0, a1]);
 	}
 	def callFunc3Ptr(func: int, o0: int, o1: int, o2: int) -> bool {
+		if (canCallDirect(func, 3)) return callDirectB(func, o0, o1, o2, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2);
 		return callFuncNObjs(f, [a0, a1, a2]);
 	}
 	def callFunc4Ptr(func: int, o0: int, o1: int, o2: int, o3: int) -> bool {
+		if (canCallDirect(func, 4)) return callDirectB(func, o0, o1, o2, o3, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3);
 		return callFuncNObjs(f, [a0, a1, a2, a3]);
 	}
 	def callFunc5Ptr(func: int, o0: int, o1: int, o2: int, o3: int, o4: int) -> bool {
+		if (canCallDirect(func, 5)) return callDirectB(func, o0, o1, o2, o3, o4, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4);
 		return callFuncNObjs(f, [a0, a1, a2, a3, a4]);
 	}
 	def callFunc6Ptr(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int) -> bool {
+		if (canCallDirect(func, 6)) return callDirectB(func, o0, o1, o2, o3, o4, o5, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5);
 		return callFuncNObjs(f, [a0, a1, a2, a3, a4, a5]);
 	}
 	def callFunc7Ptr(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int) -> bool {
+		if (canCallDirect(func, 7)) return callDirectB(func, o0, o1, o2, o3, o4, o5, o6, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6);
 		return callFuncNObjs(f, [a0, a1, a2, a3, a4, a5, a6]);
 	}
 	def callFunc8Ptr(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int, o7: int) -> bool {
+		if (canCallDirect(func, 8)) return callDirectB(func, o0, o1, o2, o3, o4, o5, o6, o7, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6); def a7 = ptrToObj(o7);
 		return callFuncNObjs(f, [a0, a1, a2, a3, a4, a5, a6, a7]);
 	}
 	def callFunc9Ptr(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int, o7: int, o8: int) -> bool {
+		if (canCallDirect(func, 9)) return callDirectB(func, o0, o1, o2, o3, o4, o5, o6, o7, o8);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6); def a7 = ptrToObj(o7); def a8 = ptrToObj(o8);
 		return callFuncNObjs(f, [a0, a1, a2, a3, a4, a5, a6, a7, a8]);
 	}
@@ -776,40 +912,52 @@ component WasmRuntime {
 	// handling; they return (valuePtr, raised) instead of a bool plus a separate
 	// GET_RESULT fetch. Wasm arity is fixed per function, so each arity needs its
 	// own entry - the same reason the _Ptr family is spelled out longhand.
-	def callFunc0PtrMv(func: int) => callFuncNObjsMv(ptrToObj(func), []);
+	def callFunc0PtrMv(func: int) -> (int, bool) {
+		if (canCallDirect(func, 0)) return callDirect(func, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+		return callFuncNObjsMv(ptrToObj(func), []);
+	}
 	def callFunc1PtrMv(func: int, o0: int) -> (int, bool) {
+		if (canCallDirect(func, 1)) return callDirect(func, o0, 0, 0, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0);
 		return callFuncNObjsMv(f, [a0]);
 	}
 	def callFunc2PtrMv(func: int, o0: int, o1: int) -> (int, bool) {
+		if (canCallDirect(func, 2)) return callDirect(func, o0, o1, 0, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1);
 		return callFuncNObjsMv(f, [a0, a1]);
 	}
 	def callFunc3PtrMv(func: int, o0: int, o1: int, o2: int) -> (int, bool) {
+		if (canCallDirect(func, 3)) return callDirect(func, o0, o1, o2, 0, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2);
 		return callFuncNObjsMv(f, [a0, a1, a2]);
 	}
 	def callFunc4PtrMv(func: int, o0: int, o1: int, o2: int, o3: int) -> (int, bool) {
+		if (canCallDirect(func, 4)) return callDirect(func, o0, o1, o2, o3, 0, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3]);
 	}
 	def callFunc5PtrMv(func: int, o0: int, o1: int, o2: int, o3: int, o4: int) -> (int, bool) {
+		if (canCallDirect(func, 5)) return callDirect(func, o0, o1, o2, o3, o4, 0, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3, a4]);
 	}
 	def callFunc6PtrMv(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int) -> (int, bool) {
+		if (canCallDirect(func, 6)) return callDirect(func, o0, o1, o2, o3, o4, o5, 0, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3, a4, a5]);
 	}
 	def callFunc7PtrMv(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int) -> (int, bool) {
+		if (canCallDirect(func, 7)) return callDirect(func, o0, o1, o2, o3, o4, o5, o6, 0, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3, a4, a5, a6]);
 	}
 	def callFunc8PtrMv(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int, o7: int) -> (int, bool) {
+		if (canCallDirect(func, 8)) return callDirect(func, o0, o1, o2, o3, o4, o5, o6, o7, 0);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6); def a7 = ptrToObj(o7);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3, a4, a5, a6, a7]);
 	}
 	def callFunc9PtrMv(func: int, o0: int, o1: int, o2: int, o3: int, o4: int, o5: int, o6: int, o7: int, o8: int) -> (int, bool) {
+		if (canCallDirect(func, 9)) return callDirect(func, o0, o1, o2, o3, o4, o5, o6, o7, o8);
 		def f = ptrToObj(func); def a0 = ptrToObj(o0); def a1 = ptrToObj(o1); def a2 = ptrToObj(o2); def a3 = ptrToObj(o3); def a4 = ptrToObj(o4); def a5 = ptrToObj(o5); def a6 = ptrToObj(o6); def a7 = ptrToObj(o7); def a8 = ptrToObj(o8);
 		return callFuncNObjsMv(f, [a0, a1, a2, a3, a4, a5, a6, a7, a8]);
 	}
@@ -853,7 +1001,7 @@ component WasmRuntime {
 
 		var argv = args;
 		if (MethodObject.?(fv)) argv = Arrays.prepend(MethodObject.!(fv).obj, args);
-		def r = invokeCode(fv.code, argv, fv.nonlocals);
+		def r = invokeCode(fv.code, argv, fv.nonlocals, fv);
 		return (objToPtr(r.0), r.1);
 	}
 
@@ -917,7 +1065,7 @@ component WasmRuntime {
 	// Takes already-converted Objects - used by createFunc0Ptr..9Ptr above,
 	// which convert every raw pointer arg first.
 	def createFuncNObjs(funcholeIdx: int, nonlocalArgs: Array<Object>) -> int {
-		def funchole = funcholes[funcholeIdx];
+		def funchole = gFuncholes[funcholeIdx];
 		def nonlocals: Array<(string, Object)> = Array.new(funchole.nonlocals.length);
 
 		var j = 0;
@@ -929,19 +1077,31 @@ component WasmRuntime {
 				nonlocals[i] = (funchole.nonlocals[i], nonlocalArgs[j++]);
 			}
 		}
+		// nonlocalVals holds the values in the order of the callee's LOAD_NONLOCAL operands
+		def order = Code.Wasm.!(funchole.body.code).wasm.nonlocals;
+		def vals = Array<Object>.new(order.length);
+		for (k < order.length) {
+			for (p in nonlocals) {
+				if (Strings.equal(p.0, order[k])) {
+					vals[k] = p.1;
+					break;
+				}
+			}
+		}
+		fn.nonlocalVals = vals;
 
 		return objToPtr(fn);
 	}
 
 	def getFieldPtr(objPtr: int, strIdx: int) -> int {
 		def obj = ptrToObj(objPtr);
-		def str = strings[strIdx];
+		def str = gStrings[strIdx];
 		def field = obj.getField(str);
 		return objToPtr(field);
 	}
 	def setFieldPtr(objPtr: int, strIdx: int, valPtr: int) -> int {
 		def obj = ptrToObj(objPtr);
-		def str = strings[strIdx];
+		def str = gStrings[strIdx];
 		def val = ptrToObj(valPtr);
 		return if(obj.setField(str, val), valPtr, 0);
 	}
@@ -953,7 +1113,7 @@ component WasmRuntime {
 	}
 	def createClassPtrMv(superPtr: int, classholeIdx: int) -> (int, bool) {
 		def o = ptrToObj(superPtr);
-		def classhole = classholes[classholeIdx];
+		def classhole = gClassholes[classholeIdx];
 
 		if (!o.instanceOf(ClassObjects.classClass)) {
 			def exn = ExnObjects.fromWasm(Exceptions.typeMismatch(ClassObjects.classClass, o));

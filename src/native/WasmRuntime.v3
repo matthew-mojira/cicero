@@ -2,6 +2,7 @@
 // needs to cover what $ENGINE actually references by name.
 component WasmRuntime {
 	var currentLabel: string;
+	def curLabel() -> string { return currentLabel; }
 
 	def evalTopLevel(code: CodeObject) -> Result;
 }

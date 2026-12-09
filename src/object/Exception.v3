@@ -51,7 +51,7 @@ component ExnObjects {
 	 * "currently executing" state, null for compile-time-constant exceptions.
 	 */
 	def fromWasm(msg: string) -> ExnObject {
-		return ExnObject.new(msg, WasmRuntime.currentLabel, wasmUnknownLoc);
+		return ExnObject.new(msg, WasmRuntime.curLabel(), wasmUnknownLoc);
 	}
 	/* Create an exception object for something that happened in Virgil
 	 * (i.e. null location)

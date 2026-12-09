@@ -16,6 +16,8 @@ var funcObjectId: int = 1 + FuncObjects.mainProgramId;
 class FuncObject(id: string, params: Array<string>, nonlocals: Array<(string, Object)>, code: CodeObject, metadata: FunctionProfileMetadata)  extends Object {
 	// FuncObject unique id
 	def uid: int = funcObjectId++;
+	// Tier-2 shadow-stack mode: nonlocal values, in the order of this function's bytecode nonlocals.
+	var nonlocalVals: Array<Object>;
 
 	def display() => if(id.length == 0, "<lambda>", Strings.format1("<func '%s'>", id));
 	def isTrue()  -> bool   { return true; }

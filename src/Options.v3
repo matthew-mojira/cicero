@@ -21,6 +21,10 @@ component CiceroOptions {
 	// Wasm backend lowers multi-result returns.
 	def useMultiValueReturn = false;
 	def useStaticGlobalIndices = true; // tier 2 reserves global slots at compile time and accesses globals by index
+	def inlineShadowStackOps = false;  // shadow-stack compiler emits shadow-frame alloc, free, save and load inline instead of calling the fast: handlers
+	// Unstable: the shadow-stack compiler emits no shadow frames, saves or reloads, and keeps raw pointers only in
+	// Wasm locals. Valid only in a build where Virgil never collects, built with -rt.gc=false -shadow-stack-size=0.
+	def shadowStackNoGc = false;
 
 	/* tracing */
 	def traceFunctionCalls = false;

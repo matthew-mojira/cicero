@@ -80,6 +80,11 @@ component WasmFuncIds {
 	def SHADOW_LOAD:  u32 = u32.view(CiWasmTarget.functionId(WasmRuntime.shadowStackLoad));
 
 	def GET_CONST_PTR: u32   = u32.view(CiWasmTarget.functionId(WasmRuntime.getConstPtr));
+	def IS_FUNC_OBJ_PTR: u32      = u32.view(CiWasmTarget.functionId(WasmRuntime.isFuncObjPtr));
+	def RESOLVE_CALL_PTR: u32     = u32.view(CiWasmTarget.functionId(WasmRuntime.resolveCallPtr));
+	def METHOD_SELF_PTR: u32      = u32.view(CiWasmTarget.functionId(WasmRuntime.methodSelfPtr));
+	def GET_NONLOCAL_IDX_PTR: u32 = u32.view(CiWasmTarget.functionId(WasmRuntime.getNonlocalIdxPtr));
+	def APPEND_TRACE_PTR: u32     = u32.view(CiWasmTarget.functionId(WasmRuntime.appendTracePtr));
 	def PUSH_ARG_PTR: u32    = u32.view(CiWasmTarget.functionId(WasmRuntime.pushArgPtr));
 	def POP_ARG_PTR: u32     = u32.view(CiWasmTarget.functionId(WasmRuntime.popArgPtr));
 	def FORCE_GC_TEST: u32   = u32.view(CiWasmTarget.functionId(WasmRuntime.forceGCForTest)); // XXX temporary, spike-only
@@ -189,6 +194,7 @@ class WasmCompiler {
 
 	def handlerStack: Stack<int> = ArrayStack.new();
 	var blockDepth = 0;
+	var wid = -1; // shadow-stack mode: this function's index into WasmRuntime.gLabels
 
 	def compile() -> WasmBytecode {
 		/* TODO We will have to figure out all the locals that will be in the function.
@@ -218,6 +224,17 @@ class WasmCompiler {
 			System.puts("---\n");
 		}
 
+		if (CiceroOptions.useShadowStack) {
+			// Takes the closure and the params and returns whether it raised. The value goes in
+			// WasmRuntime.result, and callers call it by fid.
+			def fid = wave.new_func(fnSig(params.length), Pointer.atContents(wasm), wasm.length);
+			if (fid < 0) {
+				System.puts("failed validation, terminating\n");
+				System.error("failed validation", "generated function failed validation");
+			}
+			return WasmBytecode.new(WasmFunction.FuncN(null), locals.extract(), nonlocals.extract(),
+				[], [], [], [], label, fid, params.length, wid);
+		}
 		var sig: int;
 		match (params.length) {
 			0 => sig = CiWasmTarget.functionTypeId<int, bool>();
@@ -259,8 +276,24 @@ class WasmCompiler {
 				consts.extract(),
 				classholes.extract(),
 				funcholes.extract(),
-				label
+				label, fid, params.length, wid
 				);
+	}
+
+	// Type of a shadow-stack function with {n} params plus the receiver. Params past the ninth arrive through xargsObjs.
+	def fnSig(n: int) -> int {
+		match (n) {
+			0 => return CiWasmTarget.functionTypeId<int, bool>();
+			1 => return CiWasmTarget.functionTypeId<(int, int), bool>();
+			2 => return CiWasmTarget.functionTypeId<(int, int, int), bool>();
+			3 => return CiWasmTarget.functionTypeId<(int, int, int, int), bool>();
+			4 => return CiWasmTarget.functionTypeId<(int, int, int, int, int), bool>();
+			5 => return CiWasmTarget.functionTypeId<(int, int, int, int, int, int), bool>();
+			6 => return CiWasmTarget.functionTypeId<(int, int, int, int, int, int, int), bool>();
+			7 => return CiWasmTarget.functionTypeId<(int, int, int, int, int, int, int, int), bool>();
+			8 => return CiWasmTarget.functionTypeId<(int, int, int, int, int, int, int, int, int), bool>();
+			_ => return CiWasmTarget.functionTypeId<(int, int, int, int, int, int, int, int, int, int), bool>();
+		}
 	}
 
 	def emitPushConst(val: Object) {
@@ -469,13 +502,21 @@ class WasmCompiler {
 		return u32.view(idx);
 	}
 
+	// In shadow-stack mode, addConst, addString, addClasshole and addFunchole use the runtime-wide
+	// WasmRuntime.g* pools and return global indices.
 	def addConst(const: Object) -> int {
+		if (CiceroOptions.useShadowStack) {
+			def g = WasmRuntime.gConsts.length;
+			WasmRuntime.gConsts.put(const);
+			return g;
+		}
 		def idx = consts.length;
 		consts.put(const);
 		return idx;
 	}
 
 	def addString(str: string) -> int {
+		if (CiceroOptions.useShadowStack) return WasmRuntime.addGlobalString(str);
 		// check for existing string
 		for (i = 0; i < strings.length; i++) {
 			if (Strings.equal(strings[i], str))
@@ -487,12 +528,22 @@ class WasmCompiler {
 	}
 
 	def addClasshole(clazz: ClassObject -> ClassObject) -> int {
+		if (CiceroOptions.useShadowStack) {
+			def g = WasmRuntime.gClassholes.length;
+			WasmRuntime.gClassholes.put(clazz);
+			return g;
+		}
 		def idx = classholes.length;
 		classholes.put(clazz);
 		return idx;
 	}
 
 	def addFunchole(func: ASTData.Func) -> int {
+		if (CiceroOptions.useShadowStack) {
+			def g = WasmRuntime.gFuncholes.length;
+			WasmRuntime.gFuncholes.put(func);
+			return g;
+		}
 		def idx = funcholes.length;
 		funcholes.put(func);
 		return idx;

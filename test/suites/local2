@@ -87,3 +87,15 @@
 => 8888
 => "pass"
 --
+(func (h a b) b)
+(func (g c) {
+  (set x 1)
+  (h 0 (if c (set x (+ x c)) 0))
+  x
+})
+(g 7)
+--
+=> <func 'h'>
+=> <func 'g'>
+=> 8
+--
